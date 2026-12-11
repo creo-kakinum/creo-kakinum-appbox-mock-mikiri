@@ -22,6 +22,25 @@ Deal? dealById(AppState s, String id) {
 double distXY(double ax, double ay, double bx, double by) => sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
 double distTo(Member m, Store st) => distXY(m.x, m.y, st.x, st.y);
 
+/// 点から線分（会社→自宅）までの距離
+double segDist(double px, double py, double ax, double ay, double bx, double by) {
+  final dx = bx - ax, dy = by - ay;
+  final l2 = dx * dx + dy * dy;
+  if (l2 == 0) return distXY(px, py, ax, ay);
+  var t = ((px - ax) * dx + (py - ay) * dy) / l2;
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  return distXY(px, py, ax + t * dx, ay + t * dy);
+}
+
+const int kRouteWidth = 400; // 帰り道から何mまでのお店を対象にするか
+const int kWaveMin = 5; // 段階配信の間隔（分）
+const int kKeepMin = 15; // キープの時間（分）
+
+/// 帰り道モードの対象か（時間帯の内で、帰り道からkRouteWidth以内のお店）
+bool onCommute(AppState s, Member m, Store st) =>
+    m.commute && inWindow(minOfDay(s.now), m.commFrom, m.commTo) && segDist(st.x, st.y, m.ox, m.oy, m.hx, m.hy) <= kRouteWidth;
+
 String dayKey(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
   return '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
@@ -194,6 +213,7 @@ class Extraction {
   int notif = 0;
   int near = 0;
   int fav = 0;
+  int route = 0;
   int area = 0;
   int stale = 0;
   int cat = 0;
@@ -222,9 +242,15 @@ Extraction extract(AppState s, Deal d, {bool again = false}) {
     final near = d.toNear && m.loc && inRange && locFresh(s, m);
     if (d.toNear && m.loc && inRange && !locFresh(s, m)) e.stale++;
     final fav = d.toFav && m.fav.contains(st.id);
-    if (!near && !fav) continue;
-    if (near) e.near++;
-    if (fav && !near) e.fav++;
+    final route = d.toNear && !near && onCommute(s, m, st);
+    if (!near && !fav && !route) continue;
+    if (near) {
+      e.near++;
+    } else if (route) {
+      e.route++;
+    } else {
+      e.fav++;
+    }
     e.area++;
     if (!m.cats.contains(d.cat)) continue;
     e.cat++;
@@ -234,52 +260,211 @@ Extraction extract(AppState s, Deal d, {bool again = false}) {
     e.cap++;
     e.targets.add(m.id);
   }
+  // 近い順（段階配信で近い人から届けるため）
+  e.targets.sort((a, b) => distTo(memberById(s, a), st).compareTo(distTo(memberById(s, b), st)));
   return e;
 }
 
+/// 1回の段階配信で送る人数（残数の2倍、最低3人）
+int waveSize(Deal d) => d.left * 2 < 3 ? 3 : d.left * 2;
+
+Funnel _funnel(AppState s, Extraction e, int sent, String label, {String blocked = ''}) => Funnel(
+      at: s.now,
+      total: e.total,
+      notif: e.notif,
+      area: e.area,
+      near: e.near,
+      fav: e.fav,
+      route: e.route,
+      stale: e.stale,
+      cat: e.cat,
+      time: e.time,
+      cap: e.cap,
+      sent: sent,
+      label: label,
+      blocked: blocked,
+    );
+
 /// 抽出した会員に即時配信する。この端末の会員（M001）宛てのお知らせを返す
+/// 段階配信のときは、近い順に残数に見合う人数だけ送り、残りは次の波に回す
 Notice? deliver(AppState s, Deal d, {required String label, bool again = false}) {
   final e = extract(s, d, again: again);
-  final sent = e.blocked.isEmpty ? e.targets : <String>[];
-  d.funnels.add(Funnel(
-    at: s.now,
-    total: e.total,
-    notif: e.notif,
-    area: e.area,
-    near: e.near,
-    fav: e.fav,
-    stale: e.stale,
-    cat: e.cat,
-    time: e.time,
-    cap: e.cap,
-    sent: sent.length,
-    label: label,
-    blocked: e.blocked,
-  ));
-  if (sent.isEmpty) return null;
+  if (e.blocked.isNotEmpty || e.targets.isEmpty) {
+    d.funnels.add(_funnel(s, e, 0, label, blocked: e.blocked));
+    return null;
+  }
+  var ids = e.targets;
+  var lab = label;
+  if (d.wave && d.isMikiri && !again) {
+    final n = waveSize(d);
+    if (ids.length > n) {
+      d.waveQueue = ids.sublist(n);
+      ids = ids.sublist(0, n);
+      d.nextWaveAt = s.now + kWaveMin * 60000;
+    }
+    d.waveNo = 1;
+    lab = '$label・第1波（近い順に${ids.length}人）';
+  }
+  d.funnels.add(_funnel(s, e, ids.length, lab));
   s.storeSent[storeSentKey(s, d.storeId)] = storeSentToday(s, d.storeId) + 1;
+  return sendTo(s, d, ids, again: again);
+}
+
+/// 指定した会員に送る（受信数の加算・お知らせ・他の会員の反応の予定）
+Notice? sendTo(AppState s, Deal d, List<String> ids, {bool again = false, String kind = ''}) {
   Notice? mine;
   final st = storeById(s, d.storeId);
-  for (final id in sent) {
+  for (final id in ids) {
     final m = memberById(s, id);
     countRecv(s, m);
     if (!d.sentTo.contains(id)) d.sentTo.add(id);
     if (id == kMeId) {
+      final k = kind.isNotEmpty ? kind : (again ? 'again' : 'deal');
       mine = Notice(
         id: newId(s, 'N'),
         dealId: d.id,
         storeId: d.storeId,
-        kind: again ? 'again' : 'deal',
-        title: again ? 'さらに値下げ！${st.name}' : (d.isMikiri ? '値下げのお知らせ｜${st.name}' : 'タイムセール開始｜${st.name}'),
+        kind: k,
+        title: k == 'auto'
+            ? '自動値下げ！${st.name}'
+            : (again ? 'さらに値下げ！${st.name}' : (d.isMikiri ? '値下げのお知らせ｜${st.name}' : 'タイムセール開始｜${st.name}')),
         body: d.message,
         at: s.now,
       );
       s.notices.insert(0, mine);
-    } else if (!again || !d.reactions.any((r) => r.memberId == id)) {
+    } else if (!d.reactions.any((r) => r.memberId == id)) {
       d.reactions.add(scheduleReaction(s, d, m));
     }
   }
   return mine;
+}
+
+/// 段階配信の次の波（売れ残っていれば、範囲を広げて次に近い人へ）
+Notice? nextWave(AppState s, Deal d, {bool manual = false}) {
+  if (!d.live || d.waveQueue.isEmpty) return null;
+  if (d.left == 0) return null;
+  final e = extract(s, d);
+  if (e.blocked.isNotEmpty) {
+    d.nextWaveAt = s.now + kWaveMin * 60000;
+    return null;
+  }
+  final ok = d.waveQueue.where((id) => e.targets.contains(id) && !d.sentTo.contains(id)).toList();
+  final n = waveSize(d);
+  final ids = ok.length > n ? ok.sublist(0, n) : ok;
+  d.waveQueue = ok.length > n ? ok.sublist(n) : <String>[];
+  if (ids.isEmpty) return null;
+  d.waveNo++;
+  d.nextWaveAt = d.waveQueue.isEmpty ? 0 : s.now + kWaveMin * 60000;
+  d.funnels.add(_funnel(s, e, ids.length, '第${d.waveNo}波（売れ残りのため範囲を広げて${ids.length}人に追加配信${manual ? '・手動' : ''}）'));
+  s.logs.insert(0, LogEntry(s.now, storeById(s, d.storeId).name, '${d.title} 段階配信 第${d.waveNo}波 ${ids.length}人（残り${d.left}点）'));
+  return sendTo(s, d, ids);
+}
+
+/// さらに値下げして再配信（店員の操作・自動値下げの両方で使う）
+Notice? applyRemark(AppState s, Deal d, int percent, {required String label, String kind = ''}) {
+  d.percent = percent;
+  d.sale = salePrice(d.price, percent);
+  d.extra++;
+  d.message = autoMessage(s, d);
+  final e = extract(s, d, again: true);
+  if (e.blocked.isNotEmpty || e.targets.isEmpty) {
+    d.funnels.add(_funnel(s, e, 0, label, blocked: e.blocked));
+    return null;
+  }
+  // 段階配信の待機中の人も含めて、条件に合う人へ一度に届ける
+  d.waveQueue = [];
+  d.nextWaveAt = 0;
+  d.funnels.add(_funnel(s, e, e.targets.length, label));
+  return sendTo(s, d, e.targets, again: true, kind: kind);
+}
+
+/// 完売にする。向かっている人には完売を知らせ、来店予定を取りやめてもらう（無駄足の防止）
+Notice? markSoldOut(AppState s, Deal d, String who) {
+  if (d.status != 'active') return null;
+  d.status = 'soldout';
+  final st = storeById(s, d.storeId);
+  d.notSent += d.waveQueue.length;
+  d.waveQueue = [];
+  d.nextWaveAt = 0;
+  var stopped = 0;
+  for (final r in d.reactions) {
+    if (!r.visited && r.visitAt > s.now) {
+      r.visitAt = 0;
+      r.buyAt = 0;
+      stopped++;
+    }
+  }
+  d.avoided += stopped;
+  s.logs.insert(0, LogEntry(s.now, st.name, '${d.title} が完売（$who）→ 向かっていた$stopped人に完売を通知'));
+  if (s.me.heading.contains(d.id) && !s.me.visited.contains(d.id)) {
+    d.avoided++;
+    s.me.heading.remove(d.id);
+    final others = s.deals.where((x) => x.storeId == d.storeId && x.live && x.id != d.id).toList();
+    final n = Notice(
+      id: newId(s, 'N'),
+      dealId: others.isEmpty ? d.id : others.first.id,
+      storeId: d.storeId,
+      kind: 'soldout',
+      title: '完売しました｜${st.name}',
+      body: others.isEmpty
+          ? '${d.title}は完売しました。お越しいただく前にお知らせします。'
+          : '${d.title}は完売しました。同じお店で${dealHeadline(others.first)}${others.length > 1 ? ' ほか${others.length}件' : ''}が値下げ中です。',
+      at: s.now,
+    );
+    s.notices.insert(0, n);
+    return n;
+  }
+  return null;
+}
+
+/// キープ（15分の取り置き）。できなければ理由を返す
+String? keep(AppState s, Deal d, String memberId) {
+  if (!d.live || !d.isMikiri) return 'この値下げはキープできません';
+  if (d.keeps.any((k) => k.memberId == memberId)) return 'すでにキープしています';
+  if (s.deals.any((x) => x.keeps.any((k) => k.memberId == memberId))) return 'キープは1人1点までです';
+  if (d.left == 0) return '残りがありません';
+  d.keeps.add(Keep(memberId, s.now + kKeepMin * 60000));
+  d.keptTotal++;
+  // キープで残りが0になっても完売にはしない（期限切れで売場に戻るため）
+  return null;
+}
+
+void releaseKeep(AppState s, Deal d, String memberId) => d.keeps.removeWhere((k) => k.memberId == memberId);
+
+/// 間に合い予報
+class Forecast {
+  Forecast(this.arrival, this.ahead, this.verdict, this.label);
+  final int arrival;
+
+  /// 自分より先に着きそうな人数
+  final int ahead;
+
+  /// ok / tight / no / kept
+  final String verdict;
+  final String label;
+}
+
+Forecast forecast(AppState s, Deal d, Member m) {
+  final st = storeById(s, d.storeId);
+  final arrival = s.now + walkMin(distTo(m, st)) * 60000;
+  if (d.keeps.any((k) => k.memberId == m.id)) return Forecast(arrival, 0, 'kept', 'キープ中なので確実に買えます');
+  final ahead = d.reactions.where((r) => !r.visited && r.visitAt > s.now && r.buyAt > 0 && r.visitAt < arrival).length;
+  final rest = d.left - ahead;
+  if (!d.isMikiri) return Forecast(arrival, ahead, 'ok', 'タイムセール中は数量の制限なし');
+  if (rest >= 2) return Forecast(arrival, ahead, 'ok', '間に合いそう');
+  if (rest == 1) return Forecast(arrival, ahead, 'tight', 'ぎりぎり（残り1点になりそう）');
+  return Forecast(arrival, ahead, 'no', '売り切れの可能性が高い');
+}
+
+/// 売れ残りの予測（終了時刻に残りそうな数）
+int projectedLeft(AppState s, Deal d) {
+  if (!d.isMikiri || !d.live) return 0;
+  final elapsed = ((s.now - d.startAt) / 60000).clamp(10, 100000).toDouble();
+  final remain = ((d.endAt - s.now) / 60000).clamp(0, 100000).toDouble();
+  final pending = d.reactions.where((r) => !r.bought && r.buyAt > 0 && r.buyAt <= d.endAt).length;
+  final rate = d.sold / elapsed;
+  final p = d.left - pending - rate * remain;
+  return p <= 0 ? 0 : p.round();
 }
 
 /// 他の会員の反応（開封・来店・購入）を予定する。会員と値下げごとに決まった乱数を使う
@@ -298,9 +483,10 @@ Reaction scheduleReaction(AppState s, Deal d, Member m) {
   return Reaction(memberId: m.id, openAt: openAt, visitAt: visitAt, buyAt: buyAt);
 }
 
-/// 予定した反応のうち、時刻が来たものを反映する
-void processReactions(AppState s) {
-  if (!s.reactionsOn) return;
+/// 予定した反応のうち、時刻が来たものを反映する。M001 宛てのお知らせ（完売）を返す
+List<Notice> processReactions(AppState s) {
+  final out = <Notice>[];
+  if (!s.reactionsOn) return out;
   for (final d in s.deals) {
     if (d.reactions.isEmpty) continue;
     final st = storeById(s, d.storeId);
@@ -325,9 +511,9 @@ void processReactions(AppState s) {
           if (d.status == 'active' && d.left > 0) {
             d.sold++;
             d.bought++;
-            if (d.left == 0) {
-              d.status = 'soldout';
-              s.logs.insert(0, LogEntry(s.now, st.name, '${d.title} が完売（会員の購入）'));
+            if (d.left == 0 && d.keeps.isEmpty) {
+              final n = markSoldOut(s, d, '会員の購入');
+              if (n != null) out.add(n);
             }
           }
         } else if (d.status == 'active') {
@@ -336,6 +522,7 @@ void processReactions(AppState s) {
       }
     }
   }
+  return out;
 }
 
 /// 時刻の進行に伴う処理（予約配信の開始・終了・反応）。M001 宛てのお知らせを返す
@@ -349,12 +536,34 @@ List<Notice> onTime(AppState s) {
       s.logs.insert(0, LogEntry(s.now, storeById(s, d.storeId).name, '${d.title} を開始・配信 ${d.funnels.last.sent}人'));
       if (n != null) out.add(n);
     }
+    // キープの期限切れ
+    final expired = d.keeps.where((k) => k.until <= s.now).toList();
+    for (final k in expired) {
+      d.keeps.remove(k);
+      s.logs.insert(0, LogEntry(s.now, storeById(s, d.storeId).name, '${d.title} のキープ（${memberById(s, k.memberId).name}）が期限切れ → 売場に戻す'));
+    }
+    // 自動の段階値下げ
+    if (d.live && d.autoAt > 0 && !d.autoDone && d.autoAt <= s.now) {
+      d.autoDone = true;
+      if (d.left > 0 && d.percent < d.autoPercent) {
+        final n = applyRemark(s, d, d.autoPercent, label: '自動値下げ（${d.autoPercent}%引き）', kind: 'auto');
+        s.logs.insert(0, LogEntry(s.now, storeById(s, d.storeId).name, '${d.title} を自動で${d.autoPercent}%引きに変更・再配信 ${d.funnels.last.sent}人'));
+        if (n != null) out.add(n);
+      }
+    }
+    // 段階配信の次の波
+    if (d.live && d.waveQueue.isNotEmpty && d.nextWaveAt > 0 && d.nextWaveAt <= s.now) {
+      final n = nextWave(s, d);
+      if (n != null) out.add(n);
+    }
     if ((d.status == 'active' || d.status == 'scheduled') && d.endAt <= s.now) {
       d.status = 'ended';
+      d.notSent += d.waveQueue.length;
+      d.waveQueue = [];
       s.logs.insert(0, LogEntry(s.now, storeById(s, d.storeId).name, '${dealHeadline(d)} の掲載を終了（${d.isMikiri ? '残り${d.left}点' : '時間終了'}）'));
     }
   }
-  processReactions(s);
+  out.addAll(processReactions(s));
   return out;
 }
 
@@ -441,6 +650,9 @@ class Effect {
   int recovered = 0;
   int saved = 0;
   int leftover = 0;
+  int avoided = 0;
+  int notSent = 0;
+  int kept = 0;
   double get openRate => sent == 0 ? 0 : opened / sent;
   double get visitRate => sent == 0 ? 0 : visited / sent;
 }
@@ -454,6 +666,9 @@ Effect effectOf(Iterable<Deal> deals) {
     e.opened += d.opened;
     e.visited += d.visited;
     e.bought += d.bought;
+    e.avoided += d.avoided;
+    e.notSent += d.notSent;
+    e.kept += d.keptTotal;
     if (d.isMikiri) {
       e.sold += d.sold;
       e.recovered += d.sold * d.sale;

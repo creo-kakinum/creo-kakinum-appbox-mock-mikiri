@@ -41,6 +41,7 @@ Deal mk(AppState s, {String store = 'S1', String cat = '惣菜・弁当', int ra
       toFav: false,
       message: 'msg',
       staff: 'S101');
+  d.wave = false;
   s.deals.add(d);
   return d;
 }
@@ -170,5 +171,78 @@ void main() {
     expect(salePrice(398, 30), 278);
     expect(salePrice(500, 50), 250);
     expect(yen(1280), '1,280円');
+  });
+
+  test('段階配信：まず残数に見合う人数だけ送り、売れ残れば次の波、完売で打ち切り', () {
+    final s = ready();
+    final d = mk(s)..wave = true;
+    d.qty = 1; // 1点 → 1波3人
+    deliver(s, d, label: 't');
+    expect(d.funnels.single.sent, lessThanOrEqualTo(3));
+    final queued = d.waveQueue.length;
+    s.now += kWaveMin * 60000;
+    me(s).locAt = s.now;
+    onTime(s);
+    if (queued > 0) expect(d.waveNo, 2);
+    d.sold = d.qty;
+    markSoldOut(s, d, 'test');
+    expect(d.waveQueue, isEmpty);
+    expect(d.status, 'soldout');
+  });
+
+  test('キープは1人1点・残数から引かれ、期限切れで戻る', () {
+    final s = ready();
+    final d = mk(s);
+    final before = d.left;
+    expect(keep(s, d, kMeId), isNull);
+    expect(d.left, before - 1);
+    expect(keep(s, d, kMeId), isNotNull);
+    s.now += (kKeepMin + 1) * 60000;
+    me(s).locAt = s.now;
+    onTime(s);
+    expect(d.left, before);
+  });
+
+  test('向かっている人には完売を知らせる', () {
+    final s = ready();
+    final d = mk(s);
+    s.me.heading.add(d.id);
+    d.sold = d.qty;
+    final n = markSoldOut(s, d, 'test');
+    expect(n, isNotNull);
+    expect(n!.kind, 'soldout');
+    expect(d.avoided, greaterThanOrEqualTo(1));
+  });
+
+  test('帰り道モード：現在地が遠くても帰り道沿いのお店は対象', () {
+    final s = ready();
+    final m = me(s)
+      ..x = 2900
+      ..y = 2250
+      ..commute = true
+      ..commFrom = 0
+      ..commTo = 24 * 60;
+    // 駅前店（1500,1200）を通る帰り道
+    m
+      ..ox = 2500
+      ..oy = 500
+      ..hx = 500
+      ..hy = 1900;
+    expect(onCommute(s, m, storeById(s, 'S1')), isTrue);
+    final d = mk(s);
+    expect(deliver(s, d, label: 't'), isNotNull);
+  });
+
+  test('自動値下げ', () {
+    final s = ready();
+    final d = mk(s)
+      ..autoAt = s.now + 600000
+      ..autoPercent = 50;
+    deliver(s, d, label: 't');
+    s.now += 600000;
+    me(s).locAt = s.now;
+    onTime(s);
+    expect(d.percent, 50);
+    expect(d.autoDone, isTrue);
   });
 }

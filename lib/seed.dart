@@ -81,6 +81,12 @@ AppState seedState({String scenario = 'standard'}) {
     toMin: 21 * 60,
     fav: ['S1'],
   );
+  // 帰り道モード（初期はオフ）：会社（オフィス街）→ 自宅
+  me
+    ..hx = kPlaces[0].x
+    ..hy = kPlaces[0].y
+    ..ox = kPlaces[3].x
+    ..oy = kPlaces[3].y;
   members.add(me);
   const surnames = ['青木', '石井', '上田', '江口', '大野', '加藤', '木村', '工藤', '小林', '斎藤', '清水', '田中', '千葉', '中村', '西田', '野口', '橋本', '藤井', '松本', '森'];
   for (var i = 2; i <= 80; i++) {
@@ -109,6 +115,18 @@ AppState seedState({String scenario = 'standard'}) {
       toMin: 21 * 60,
       fav: rnd.nextDouble() < .45 ? [st.id] : <String>[],
     ));
+    if (rnd.nextDouble() < .25) {
+      // 約4人に1人は帰り道モード（会社の近く → 自宅）
+      final m = members.last;
+      m
+        ..commute = true
+        ..hx = m.x
+        ..hy = m.y
+        ..ox = 2300 + rnd.nextDouble() * 500
+        ..oy = 300 + rnd.nextDouble() * 400
+        ..commFrom = 17 * 60
+        ..commTo = 20 * 60;
+    }
   }
   final s = AppState(now: start, stores: stores, members: members, deals: []);
   s.me.loggedIn = false;

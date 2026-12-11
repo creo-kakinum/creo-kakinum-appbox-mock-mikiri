@@ -126,6 +126,21 @@ class _Dashboard extends StatelessWidget {
           Metric('見切り品の販売', '${e.sold}点', sub: '売上の回収 ${yen(e.recovered)}', color: kGreen),
         ],
       ),
+      const SectionTitle('差別化機能の効果'),
+      GridView.count(
+        crossAxisCount: wide ? 4 : 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: wide ? 2.1 : 1.8,
+        children: [
+          Metric('廃棄を回避した食品', '${e.saved}点', sub: '値下げで売れた見切り品', color: kGreen),
+          Metric('送らずに済んだ通知', '${e.notSent}通', sub: '段階配信で完売後は送らない'),
+          Metric('無駄足を防いだ', '${e.avoided}人', sub: '向かっていた人へ完売通知', color: kBlue),
+          Metric('キープの利用', '${e.kept}件', sub: '15分の取り置き'),
+        ],
+      ),
       const SectionTitle('店舗別'),
       Card(
         child: SingleChildScrollView(
@@ -228,7 +243,7 @@ class _History extends StatelessWidget {
                     Text('${hm(r.$2.at)} ${r.$2.label}', style: const TextStyle(color: Colors.grey)),
                     const SizedBox(height: 10),
                     FunnelView(rows: FunnelView.fromFunnel(r.$2), blocked: r.$2.blocked),
-                    Text('近く${r.$2.near}人・お気に入り${r.$2.fav}人・位置が古く除外${r.$2.stale}人', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    Text('近く${r.$2.near}人・帰り道${r.$2.route}人・お気に入り${r.$2.fav}人・位置が古く除外${r.$2.stale}人', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                     const SizedBox(height: 8),
                     Text('通知文：${r.$1.message}', style: const TextStyle(fontSize: 12.5)),
                   ]),

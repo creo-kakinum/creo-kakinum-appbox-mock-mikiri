@@ -86,6 +86,15 @@ class Reaction {
   }
 }
 
+/// キープ（15分の取り置き）
+class Keep {
+  Keep(this.memberId, this.until);
+  final String memberId;
+  int until;
+  Map<String, dynamic> toJson() => {'m': memberId, 'u': until};
+  factory Keep.fromJson(Map<String, dynamic> j) => Keep(j['m'] as String, j['u'] as int);
+}
+
 /// 抽出の内訳（1回の配信ごと）
 class Funnel {
   Funnel({
@@ -95,6 +104,7 @@ class Funnel {
     required this.area,
     required this.near,
     required this.fav,
+    this.route = 0,
     required this.stale,
     required this.cat,
     required this.time,
@@ -109,6 +119,7 @@ class Funnel {
   final int area;
   final int near;
   final int fav;
+  final int route;
   final int stale;
   final int cat;
   final int time;
@@ -126,6 +137,7 @@ class Funnel {
         'area': area,
         'near': near,
         'fav': fav,
+        'route': route,
         'stale': stale,
         'cat': cat,
         'time': time,
@@ -141,6 +153,7 @@ class Funnel {
         area: j['area'] as int,
         near: j['near'] as int,
         fav: j['fav'] as int,
+        route: j['route'] as int? ?? 0,
         stale: j['stale'] as int,
         cat: j['cat'] as int,
         time: j['time'] as int,
@@ -210,9 +223,28 @@ class Deal {
   int visited = 0;
   int bought = 0;
 
+  /// 段階配信：残数に見合う人数ずつ近い順に配信し、売れ残れば範囲を広げて追加配信
+  bool wave = true;
+  List<String> waveQueue = [];
+  int waveNo = 0;
+  int nextWaveAt = 0;
+
+  /// 完売のため送らずに済んだ通知の数
+  int notSent = 0;
+
+  /// 完売を知らせて来店を取りやめた人数（無駄足の防止）
+  int avoided = 0;
+
+  /// 自動の段階値下げ（autoAt の時刻に売れ残りがあれば autoPercent にして再配信）
+  int autoAt = 0;
+  int autoPercent = 50;
+  bool autoDone = false;
+  List<Keep> keeps = [];
+  int keptTotal = 0;
+
   bool get isMikiri => kind == 'mikiri';
   bool get live => status == 'active';
-  int get left => qty - sold < 0 ? 0 : qty - sold;
+  int get left => qty - sold - keeps.length < 0 ? 0 : qty - sold - keeps.length;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -241,9 +273,22 @@ class Deal {
         'funnels': funnels.map((f) => f.toJson()).toList(),
         'reactions': reactions.map((r) => r.toJson()).toList(),
         'opened': opened,
+        'heading': heading,
         'visited': visited,
         'opened': opened,
+        'heading': heading,
         'bought': bought,
+        'wave': wave,
+        'waveQueue': waveQueue,
+        'waveNo': waveNo,
+        'nextWaveAt': nextWaveAt,
+        'notSent': notSent,
+        'avoided': avoided,
+        'autoAt': autoAt,
+        'autoPercent': autoPercent,
+        'autoDone': autoDone,
+        'keeps': keeps.map((k) => k.toJson()).toList(),
+        'keptTotal': keptTotal,
       };
   factory Deal.fromJson(Map<String, dynamic> j) {
     final d = Deal(
@@ -276,6 +321,17 @@ class Deal {
     d.opened = j['opened'] as int;
     d.visited = j['visited'] as int;
     d.bought = j['bought'] as int;
+    d.wave = j['wave'] as bool? ?? true;
+    d.waveQueue = (j['waveQueue'] as List? ?? []).cast<String>();
+    d.waveNo = j['waveNo'] as int? ?? 0;
+    d.nextWaveAt = j['nextWaveAt'] as int? ?? 0;
+    d.notSent = j['notSent'] as int? ?? 0;
+    d.avoided = j['avoided'] as int? ?? 0;
+    d.autoAt = j['autoAt'] as int? ?? 0;
+    d.autoPercent = j['autoPercent'] as int? ?? 50;
+    d.autoDone = j['autoDone'] as bool? ?? false;
+    d.keeps = (j['keeps'] as List? ?? []).map((e) => Keep.fromJson(e as Map<String, dynamic>)).toList();
+    d.keptTotal = j['keptTotal'] as int? ?? 0;
     return d;
   }
 }
@@ -316,6 +372,15 @@ class Member {
   int recvCount = 0;
   String recvDay = '';
 
+  /// 帰り道モード：会社(ox,oy)→自宅(hx,hy)の道沿いのお店も、commFrom〜commTo の時間帯は対象にする
+  bool commute = false;
+  double hx = 0;
+  double hy = 0;
+  double ox = 0;
+  double oy = 0;
+  int commFrom = 17 * 60;
+  int commTo = 20 * 60;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -332,6 +397,13 @@ class Member {
         'fav': fav,
         'recvCount': recvCount,
         'recvDay': recvDay,
+        'commute': commute,
+        'hx': hx,
+        'hy': hy,
+        'ox': ox,
+        'oy': oy,
+        'commFrom': commFrom,
+        'commTo': commTo,
       };
   factory Member.fromJson(Map<String, dynamic> j) {
     final m = Member(
@@ -351,6 +423,13 @@ class Member {
     m.locAt = j['locAt'] as int? ?? 0;
     m.recvCount = j['recvCount'] as int? ?? 0;
     m.recvDay = j['recvDay'] as String? ?? '';
+    m.commute = j['commute'] as bool? ?? false;
+    m.hx = (j['hx'] as num? ?? 0).toDouble();
+    m.hy = (j['hy'] as num? ?? 0).toDouble();
+    m.ox = (j['ox'] as num? ?? 0).toDouble();
+    m.oy = (j['oy'] as num? ?? 0).toDouble();
+    m.commFrom = j['commFrom'] as int? ?? 17 * 60;
+    m.commTo = j['commTo'] as int? ?? 20 * 60;
     return m;
   }
 }
@@ -362,7 +441,7 @@ class Notice {
   final String dealId;
   final String storeId;
 
-  /// deal（値下げ）/ again（さらに値下げ）/ geo（入店時）/ info
+  /// deal（値下げ）/ again（さらに値下げ）/ geo（入店時）/ soldout（完売）/ auto（自動値下げ）
   final String kind;
   final String title;
   final String body;
@@ -461,6 +540,9 @@ class MyApp {
   List<String> saved = [];
   List<String> visited = [];
   List<String> opened = [];
+
+  /// 向かっている値下げ（道順を開いた・行きたい・キープ）。完売したら知らせる
+  List<String> heading = [];
   List<Purchase> purchases = [];
 
   Map<String, dynamic> toJson() => {
@@ -474,6 +556,7 @@ class MyApp {
         'saved': saved,
         'visited': visited,
         'opened': opened,
+        'heading': heading,
         'purchases': purchases.map((p) => p.toJson()).toList(),
       };
   static MyApp fromJson(Map<String, dynamic> j) {
@@ -488,6 +571,7 @@ class MyApp {
     a.saved = (j['saved'] as List).cast<String>();
     a.visited = (j['visited'] as List? ?? []).cast<String>();
     a.opened = (j['opened'] as List? ?? []).cast<String>();
+    a.heading = (j['heading'] as List? ?? []).cast<String>();
     a.purchases = (j['purchases'] as List).map((e) => Purchase.fromJson(e as Map<String, dynamic>)).toList();
     return a;
   }
@@ -500,7 +584,7 @@ class AppState {
     required this.members,
     required this.deals,
   });
-  static const int version = 1;
+  static const int version = 2;
   int now;
   double speed = 1;
   bool reactionsOn = true;

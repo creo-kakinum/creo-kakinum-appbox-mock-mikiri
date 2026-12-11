@@ -592,6 +592,7 @@ class DealPage extends StatelessWidget {
                       ]),
                     ),
                   ),
+                  if (d.live) _ForecastCard(c: c, d: d),
                   Card(
                     child: ListTile(
                       leading: const Icon(Icons.storefront, color: kGreen),
@@ -602,7 +603,7 @@ class DealPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text('売場の値引きシールが目印です。数に限りがあるため、売り切れの場合はご容赦ください。取り置きはできません。',
+                  const Text('売場の値引きシールが目印です。キープは1人1点・15分までです。完売したら「行きたい」・キープ・道順を見た方にすぐお知らせします。',
                       style: TextStyle(fontSize: 12, color: Colors.grey, height: 1.6)),
                   const SizedBox(height: 16),
                   Row(children: [
@@ -616,7 +617,10 @@ class DealPage extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoutePage(c: c, storeId: st.id))),
+                        onPressed: () {
+                          c.setHeading(d.id, true);
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoutePage(c: c, storeId: st.id)));
+                        },
                         icon: const Icon(Icons.directions_walk),
                         label: const Text('道順'),
                       ),
@@ -625,6 +629,66 @@ class DealPage extends StatelessWidget {
                 ]),
         );
       },
+    );
+  }
+}
+
+/// 間に合い予報とキープ（差別化機能）
+class _ForecastCard extends StatelessWidget {
+  const _ForecastCard({required this.c, required this.d});
+  final AppController c;
+  final Deal d;
+  @override
+  Widget build(BuildContext context) {
+    final s = c.s;
+    final m = c.meM;
+    final f = forecast(s, d, m);
+    final col = {'ok': kGreen, 'tight': kOrange, 'no': kRed, 'kept': kBlue}[f.verdict] ?? kGreen;
+    final icon = {'ok': Icons.check_circle, 'tight': Icons.warning_amber_rounded, 'no': Icons.cancel, 'kept': Icons.lock_clock}[f.verdict] ?? Icons.check_circle;
+    Keep? mine;
+    for (final k in d.keeps) {
+      if (k.memberId == kMeId) mine = k;
+    }
+    final st = storeById(s, d.storeId);
+    final canKeep = d.isMikiri && (distTo(m, st) <= m.distance || m.fav.contains(st.id) || onCommute(s, m, st));
+    return Card(
+      color: col.withValues(alpha: .07),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, color: col),
+            const SizedBox(width: 8),
+            const Text('間に合い予報', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            Text(f.label, style: TextStyle(fontWeight: FontWeight.w900, color: col)),
+          ]),
+          const SizedBox(height: 8),
+          Text('到着予定 ${hm(f.arrival)}（徒歩${walkMin(distTo(m, st))}分）・先に着きそうな人 ${f.ahead}人・残り${d.left}点${d.keeps.isEmpty ? '' : '（キープ${d.keeps.length}点）'}',
+              style: const TextStyle(fontSize: 12.5)),
+          if (d.isMikiri) ...[
+            const SizedBox(height: 10),
+            if (mine != null)
+              Row(children: [
+                Expanded(
+                  child: Text('キープ中：${hm(mine.until)}まで（あと${((mine.until - s.now) / 60000).ceil()}分）。レジで会員証をご提示ください',
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: kBlue)),
+                ),
+                TextButton(onPressed: () => c.cancelKeep(d), child: const Text('取り消す')),
+              ])
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: kBlue),
+                  onPressed: canKeep && d.left > 0 ? () => c.keepDeal(d) : null,
+                  icon: const Icon(Icons.lock_clock),
+                  label: Text(!canKeep ? 'キープは受け取る距離内・お気に入り店舗のみ' : (d.left > 0 ? '$kKeepMin分キープする（1点）' : '残りがないためキープできません')),
+                ),
+              ),
+          ],
+        ]),
+      ),
     );
   }
 }
@@ -789,8 +853,12 @@ class _NoticeTab extends StatelessWidget {
         Card(
           child: ListTile(
             leading: CircleAvatar(
-              backgroundColor: (n.kind == 'geo' ? kBlue : kRed).withValues(alpha: .12),
-              child: Icon(n.kind == 'geo' ? Icons.near_me : (n.kind == 'again' ? Icons.trending_down : Icons.local_offer), color: n.kind == 'geo' ? kBlue : kRed),
+              backgroundColor: (n.kind == 'geo' ? kBlue : (n.kind == 'soldout' ? Colors.grey : kRed)).withValues(alpha: .12),
+              child: Icon(
+                  n.kind == 'geo'
+                      ? Icons.near_me
+                      : (n.kind == 'soldout' ? Icons.remove_shopping_cart : (n.kind == 'again' || n.kind == 'auto' ? Icons.trending_down : Icons.local_offer)),
+                  color: n.kind == 'geo' ? kBlue : (n.kind == 'soldout' ? Colors.grey : kRed)),
             ),
             title: Text(n.title, style: TextStyle(fontWeight: n.read ? FontWeight.w500 : FontWeight.w900, fontSize: 14)),
             subtitle: Text('${n.body}\n${dateLabel(n.at)} ${hm(n.at)}', style: const TextStyle(fontSize: 12.5)),
@@ -853,6 +921,8 @@ class _CardTab extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(child: Metric('値下げ品の購入', '${s.me.purchases.length}回')),
       ]),
+      const SizedBox(height: 8),
+      _RescueCard(count: s.me.purchases.fold<int>(0, (a, p) => a + (p.price > 0 ? p.qty : 0))),
       const SectionTitle('購入履歴'),
       if (s.me.purchases.isEmpty) const _Empty(icon: Icons.receipt_long, text: 'まだ購入はありません'),
       for (final p in s.me.purchases)
@@ -866,6 +936,43 @@ class _CardTab extends StatelessWidget {
           ),
         ),
     ]);
+  }
+}
+
+/// フードロス削減の見える化（救った食品とバッジ）
+class _RescueCard extends StatelessWidget {
+  const _RescueCard({required this.count});
+  final int count;
+  @override
+  Widget build(BuildContext context) {
+    const levels = [(1, 'はじめの一歩'), (5, 'もったいないハンター'), (10, 'フードレスキュー名人')];
+    var next = levels.firstWhere((l) => l.$1 > count, orElse: () => (0, ''));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.eco, color: kGreen),
+            const SizedBox(width: 6),
+            const Expanded(child: Text('あなたが救った食品', style: TextStyle(fontWeight: FontWeight.w800))),
+            Text('$count点', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: kGreen)),
+          ]),
+          const SizedBox(height: 4),
+          Text(next.$1 == 0 ? 'すべてのバッジを獲得しました' : 'あと${next.$1 - count}点で「${next.$2}」バッジ',
+              style: const TextStyle(fontSize: 12.5, color: Colors.grey)),
+          const SizedBox(height: 10),
+          Row(children: [
+            for (final l in levels)
+              Expanded(
+                child: Column(children: [
+                  Icon(Icons.workspace_premium, size: 32, color: count >= l.$1 ? kOrange : Colors.grey.withValues(alpha: .35)),
+                  Text(l.$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: count >= l.$1 ? null : Colors.grey)),
+                ]),
+              ),
+          ]),
+        ]),
+      ),
+    );
   }
 }
 
@@ -919,6 +1026,42 @@ class _SettingsTab extends StatelessWidget {
         ],
         selected: {m.distance},
         onSelectionChanged: (v) => c.updatePrefs(distance: v.first),
+      ),
+      const SectionTitle('帰り道モード'),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 8, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: m.commute,
+              onChanged: c.setCommute,
+              title: const Text('帰り道のお店も受け取る'),
+              subtitle: Text('会社（オフィス街）→ 自宅の道から${kRouteWidth}m以内のお店の値下げを、帰る時間帯だけお知らせします'),
+            ),
+            if (m.commute) ...[
+              Row(children: [
+                const Text('帰る時間帯 '),
+                DropdownButton<int>(
+                  value: times.contains(m.commFrom) ? m.commFrom : 17 * 60,
+                  items: [for (final t in times) DropdownMenuItem(value: t, child: Text(minLabel(t)))],
+                  onChanged: (v) => c.setCommuteTime(v ?? m.commFrom, m.commTo),
+                ),
+                const Text(' 〜 '),
+                DropdownButton<int>(
+                  value: times.contains(m.commTo) ? m.commTo : 20 * 60,
+                  items: [for (final t in times) DropdownMenuItem(value: t, child: Text(minLabel(t)))],
+                  onChanged: (v) => c.setCommuteTime(m.commFrom, v ?? m.commTo),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              TownMap(s: s, showCommute: true),
+              const SizedBox(height: 4),
+              Text('道沿いのお店：${s.stores.where((st) => segDist(st.x, st.y, m.ox, m.oy, m.hx, m.hy) <= kRouteWidth).map((st) => st.name.replaceFirst('$kBrand ', '')).join('・')}',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ],
+          ]),
+        ),
       ),
       const SectionTitle('興味のあるカテゴリ'),
       Wrap(spacing: 8, runSpacing: 8, children: [

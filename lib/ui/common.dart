@@ -259,6 +259,7 @@ class TownMap extends StatelessWidget {
     this.onTapStore,
     this.memberColor,
     this.showMe = true,
+    this.showCommute = false,
   });
   final AppState s;
   final bool showMembers;
@@ -270,6 +271,7 @@ class TownMap extends StatelessWidget {
   final void Function(Store st)? onTapStore;
   final Color Function(Member m)? memberColor;
   final bool showMe;
+  final bool showCommute;
 
   static const double w = 3000;
   static const double h = 2400;
@@ -379,6 +381,19 @@ class _MapPainter extends CustomPainter {
 
     // 道順
     final me = s.members.firstWhere((x) => x.id == kMeId);
+    if (m.showCommute || me.commute) {
+      final a = Offset(me.ox * k, me.oy * k), b = Offset(me.hx * k, me.hy * k);
+      canvas.drawLine(a, b, Paint()
+        ..color = kOrange.withValues(alpha: .18)
+        ..strokeWidth = 400 * 2 * k
+        ..strokeCap = StrokeCap.round);
+      canvas.drawLine(a, b, Paint()
+        ..color = kOrange
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round);
+      _text(canvas, '会社', a + const Offset(0, 6), 11, kOrange, bold: true, halo: bg);
+      _text(canvas, '自宅', b + const Offset(0, 6), 11, kOrange, bold: true, halo: bg);
+    }
     if (m.routeTo != null) {
       final st = s.stores.firstWhere((x) => x.id == m.routeTo);
       final p = Path()

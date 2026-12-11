@@ -235,7 +235,8 @@ class AppController extends ChangeNotifier {
       s.me.saved.remove(dealId);
     } else {
       s.me.saved.add(dealId);
-      say('「行きたい」に追加しました');
+      if (!s.me.heading.contains(dealId)) s.me.heading.add(dealId);
+      say('「行きたい」に追加しました。完売したらすぐお知らせします');
     }
     commit();
   }
@@ -299,6 +300,9 @@ class AppController extends ChangeNotifier {
     required bool toFav,
     String message = '',
     bool photo = false,
+    bool wave = true,
+    int autoAt = 0,
+    int autoPercent = 50,
   }) {
     final d = Deal(
       id: 'draft',
@@ -322,6 +326,9 @@ class AppController extends ChangeNotifier {
       status: startAt > s.now ? 'scheduled' : 'active',
       photo: photo,
     );
+    d.wave = wave;
+    d.autoAt = autoAt;
+    d.autoPercent = autoPercent;
     if (d.message.isEmpty) d.message = autoMessage(s, d);
     return d;
   }
@@ -348,6 +355,9 @@ class AppController extends ChangeNotifier {
       staff: draft.staff,
       photo: draft.photo,
     );
+    d.wave = draft.wave;
+    d.autoAt = draft.autoAt;
+    d.autoPercent = draft.autoPercent;
     s.deals.add(d);
     final st = storeById(s, d.storeId);
     if (d.status == 'active') {
@@ -362,19 +372,25 @@ class AppController extends ChangeNotifier {
     return d;
   }
 
-  /// 販売を記録（レジ・売場）。会員証を読み取った場合はこの端末の会員の購入として記録
+  /// 販売を記録（レジ・売場）。会員証を読み取った場合はこの端末の会員の購入として記録（キープ分を受け渡す）
   void recordSale(Deal d, int qty, {bool withMember = false}) {
     if (d.isMikiri) {
+      var fromKeep = 0;
+      if (withMember && d.keeps.any((k) => k.memberId == kMeId)) {
+        releaseKeep(s, d, kMeId);
+        fromKeep = 1;
+      }
       final n = qty > d.left ? d.left : qty;
       d.sold += n;
       if (withMember) {
         if (d.sentTo.contains(kMeId)) d.bought += n;
+        s.me.heading.remove(d.id);
         s.me.purchases.insert(0, Purchase(at: s.now, dealId: d.id, name: d.title, storeId: d.storeId, qty: n, price: d.price, sale: d.sale));
       }
-      log(staffName, '${d.title} 販売 $n点${withMember ? '（会員証あり）' : ''}・残り${d.left}点');
-      if (d.left == 0 && d.status == 'active') {
-        d.status = 'soldout';
-        log(staffName, '${d.title} が完売。アプリの表示を「完売」に切替');
+      log(staffName, '${d.title} 販売 $n点${withMember ? '（会員証あり${fromKeep > 0 ? '・キープ分を受け渡し' : ''}）' : ''}・残り${d.left}点');
+      if (d.left == 0 && d.keeps.isEmpty) {
+        final nn = markSoldOut(s, d, '店頭で販売');
+        if (nn != null) _push(nn);
       }
     } else {
       d.bought += qty;
@@ -388,14 +404,57 @@ class AppController extends ChangeNotifier {
 
   /// さらに値下げして再配信
   void remarkdown(Deal d, int percent) {
-    d.percent = percent;
-    d.sale = salePrice(d.price, percent);
-    d.extra++;
-    d.message = autoMessage(s, d);
-    final n = deliver(s, d, label: 'さらに値下げ（${d.extra}回目）', again: true);
+    final n = applyRemark(s, d, percent, label: 'さらに値下げ（${d.extra + 1}回目）');
     final f = d.funnels.last;
     log(staffName, '${d.title} を$percent%引きに変更 → ${f.blocked.isEmpty ? '${f.sent}人に再配信' : f.blocked}');
     if (n != null) _push(n);
+    commit();
+  }
+
+  /// 段階配信の次の波を今すぐ送る
+  void sendNextWave(Deal d) {
+    final n = nextWave(s, d, manual: true);
+    if (n != null) _push(n);
+    say(d.waveNo > 1 ? '第${d.waveNo}波を配信しました' : '追加で送れる会員がいません');
+    commit();
+  }
+
+  // ───────────── キープ・向かっている ─────────────
+
+  void keepDeal(Deal d) {
+    final err = keep(s, d, kMeId);
+    if (err != null) {
+      say(err);
+      return;
+    }
+    if (!s.me.heading.contains(d.id)) s.me.heading.add(d.id);
+    log('お客さま', '${meM.name} が ${d.title} をキープ（${hm(s.now + kKeepMin * 60000)}まで）');
+    say('$kKeepMin分キープしました。レジで会員証をご提示ください');
+    commit();
+  }
+
+  void cancelKeep(Deal d) {
+    releaseKeep(s, d, kMeId);
+    log('お客さま', '${meM.name} が ${d.title} のキープを取り消し');
+    commit();
+  }
+
+  void setHeading(String dealId, bool on) {
+    if (on && !s.me.heading.contains(dealId)) s.me.heading.add(dealId);
+    if (!on) s.me.heading.remove(dealId);
+    commit();
+  }
+
+  void setCommute(bool on) {
+    final m = meM;
+    m.commute = on;
+    log('お客さま', on ? '帰り道モードをオン（会社→自宅・${minLabel(m.commFrom)}〜${minLabel(m.commTo)}）' : '帰り道モードをオフ');
+    commit();
+  }
+
+  void setCommuteTime(int from, int to) {
+    meM.commFrom = from;
+    meM.commTo = to;
     commit();
   }
 

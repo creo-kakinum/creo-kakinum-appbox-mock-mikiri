@@ -263,6 +263,8 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
   late int radius;
   bool toNear = true;
   bool toFav = true;
+  bool wave = true;
+  bool auto = true;
   final msg = TextEditingController();
   bool msgEdited = false;
   String q = '';
@@ -287,6 +289,16 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
     return v > close ? close : v;
   }
 
+  /// 自動値下げの時刻（終了1時間前。すでに1時間を切っていれば終了30分前、それも過ぎていれば無し）
+  int autoAt() {
+    if (!auto) return 0;
+    final e = endAt();
+    final now = widget.c.s.now;
+    if (e - 60 * 60000 > now + 5 * 60000) return e - 60 * 60000;
+    if (e - 30 * 60000 > now + 5 * 60000) return e - 30 * 60000;
+    return 0;
+  }
+
   Deal draft() {
     final d = widget.c.draft(
       kind: 'mikiri',
@@ -303,6 +315,9 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
       toNear: toNear,
       toFav: toFav,
       photo: photo,
+      wave: wave,
+      autoAt: autoAt(),
+      autoPercent: pct >= 50 ? (pct + 20 > 70 ? 70 : pct + 20) : 50,
     );
     if (msgEdited) d.message = msg.text;
     return d;
@@ -476,6 +491,16 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
       ]),
       const SizedBox(height: 6),
       Text('${hm(endAt())}に自動で掲載を終了します（閉店 ${minLabel(st.closeMin)}）', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+      const SizedBox(height: 6),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: auto,
+        onChanged: (v) => setState(() => auto = v),
+        title: const Text('自動で段階値下げ'),
+        subtitle: Text(autoAt() == 0
+            ? (auto ? '終了まで時間が短いため、自動値下げは行いません' : '売れ残りそうなときも手動で値下げします')
+            : '${hm(autoAt())}に売れ残っていれば ${pct >= 50 ? (pct + 20 > 70 ? 70 : pct + 20) : 50}%引きにして自動で再配信'),
+      ),
       const SectionTitle('売場の写真（任意）'),
       Row(children: [
         CatThumb(cat: p!.cat, photo: photo, size: 64),
@@ -532,10 +557,17 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
         title: const Text('この店舗をお気に入りにしている会員'),
         subtitle: const Text('距離に関係なく配信'),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: wave,
+        onChanged: (v) => setState(() => wave = v),
+        title: const Text('段階配信（おすすめ）'),
+        subtitle: Text('残り$qty点に見合う${qty * 2 < 3 ? 3 : qty * 2}人へ近い順に配信。売れ残れば$kWaveMin分ごとに範囲を広げて追加配信し、完売したら残りの人には送りません'),
+      ),
       SectionTitle('配信対象（見込み）', trailing: Text('${e.blocked.isEmpty ? e.targets.length : 0}人', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: kRed))),
       FunnelView(rows: FunnelView.fromExtraction(e), blocked: e.blocked),
       if (e.stale > 0) Text('※範囲内でも位置情報が古い会員 ${e.stale}人は除外しています', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      Text('内訳：近くにいる会員 ${e.near}人／お気に入り登録者 ${e.fav}人', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+      Text('内訳：近くにいる会員 ${e.near}人／帰り道の会員 ${e.route}人／お気に入り登録者 ${e.fav}人${wave && e.targets.length > (qty * 2 < 3 ? 3 : qty * 2) ? '\n段階配信：まず近い${qty * 2 < 3 ? 3 : qty * 2}人に配信し、残り${e.targets.length - (qty * 2 < 3 ? 3 : qty * 2)}人は売れ残ったときだけ順に配信' : ''}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
       const SectionTitle('通知の文面'),
       TextField(
         controller: msg,
@@ -572,7 +604,8 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
           _kv('掲載', '${hm(s.now)}〜${hm(d.endAt)}'),
           _kv('写真', d.photo ? 'あり' : 'なし'),
           _kv('配信範囲', '${distLabel(d.radius.toDouble())}${d.toNear ? '・近くの会員' : ''}${d.toFav ? '・お気に入り登録者' : ''}'),
-          _kv('配信対象', e.blocked.isEmpty ? '${e.targets.length}人（即時）' : '配信なし（アプリ掲載のみ）'),
+          _kv('配信対象', e.blocked.isEmpty ? (d.wave && e.targets.length > waveSize(d) ? '${e.targets.length}人（まず近い${waveSize(d)}人に即時、残りは段階配信）' : '${e.targets.length}人（即時）') : '配信なし（アプリ掲載のみ）'),
+          _kv('自動値下げ', d.autoAt == 0 ? 'なし' : '${hm(d.autoAt)}に売れ残っていれば${d.autoPercent}%引き'),
         ]),
       ),
       if (e.blocked.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: FunnelView(rows: const [], blocked: e.blocked)),
@@ -1138,6 +1171,7 @@ class StaffDealPage extends StatelessWidget {
               _Legend(kOrange, '開封'),
               _Legend(kRed, '来店'),
             ]),
+            if (d.isMikiri) _SmartPanel(c: c, d: d),
             if (live || d.status == 'soldout' || d.status == 'scheduled') ...[
               const SectionTitle('操作'),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1185,7 +1219,7 @@ class StaffDealPage extends StatelessWidget {
                     Text('${hm(f.at)}  ${f.label}', style: const TextStyle(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
                     FunnelView(rows: FunnelView.fromFunnel(f), blocked: f.blocked),
-                    Text('近く${f.near}人・お気に入り${f.fav}人・位置が古く除外${f.stale}人', style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                    Text('近く${f.near}人・帰り道${f.route}人・お気に入り${f.fav}人・位置が古く除外${f.stale}人', style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
                   ]),
                 ),
               ),
@@ -1281,5 +1315,62 @@ class _Legend extends StatelessWidget {
       const SizedBox(width: 4),
       Text(text, style: const TextStyle(fontSize: 11.5)),
     ]);
+  }
+}
+
+
+/// 差別化機能の状況（段階配信・キープ・売れ残り予測・自動値下げ・無駄足防止）
+class _SmartPanel extends StatelessWidget {
+  const _SmartPanel({required this.c, required this.d});
+  final AppController c;
+  final Deal d;
+  @override
+  Widget build(BuildContext context) {
+    final s = c.s;
+    final proj = projectedLeft(s, d);
+    Widget row(IconData i, Color col, String title, String sub, [Widget? trailing]) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(i, color: col, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                Text(sub, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              ]),
+            ),
+            if (trailing != null) trailing,
+          ]),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          child: Column(children: [
+            if (d.live && proj > 0)
+              row(Icons.insights, kOrange, '売れ残り予測：終了時に約$proj点', '販売ペースと来店予定から予測。さらに値下げすると回収しやすくなります',
+                  d.percent < 70 ? TextButton(onPressed: () => c.remarkdown(d, d.percent >= 50 ? 70 : 50), child: Text(d.percent >= 50 ? '70%引きに' : '半額に')) : null)
+            else if (d.live)
+              row(Icons.insights, kGreen, '売れ残り予測：完売の見込み', '販売ペースと来店予定から予測'),
+            if (d.wave)
+              row(
+                Icons.waves,
+                kBlue,
+                '段階配信：第${d.waveNo}波まで配信済み・待機${d.waveQueue.length}人',
+                d.waveQueue.isEmpty
+                    ? (d.notSent > 0 ? '完売・終了のため${d.notSent}人には送らずに済みました' : '待機中の会員はいません')
+                    : '次の波は${hm(d.nextWaveAt)}（売れ残っていれば範囲を広げて配信）',
+                d.live && d.waveQueue.isNotEmpty ? TextButton(onPressed: () => c.sendNextWave(d), child: const Text('今すぐ配信')) : null,
+              ),
+            row(Icons.lock_clock, kBlue, 'キープ（15分取り置き）：${d.keeps.length}点',
+                d.keeps.isEmpty ? 'お客さまがアプリでキープすると、ここに表示されます' : d.keeps.map((k) => '${memberById(s, k.memberId).name}（${hm(k.until)}まで）').join('・')),
+            if (d.autoAt > 0)
+              row(Icons.schedule, kRed, '自動値下げ：${hm(d.autoAt)}に${d.autoPercent}%引き', d.autoDone ? '実施済み' : '売れ残っていれば自動で値下げし、再配信します'),
+            row(Icons.directions_walk, kGreen, '無駄足の防止：${d.avoided}人', '完売時、向かっていたお客さまに完売を知らせて来店を取りやめてもらった人数'),
+          ]),
+        ),
+      ),
+    );
   }
 }
