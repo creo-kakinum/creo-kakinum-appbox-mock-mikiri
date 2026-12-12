@@ -177,7 +177,56 @@ Deal newDeal(
     staff: staff,
     status: startAt > s.now ? 'scheduled' : 'active',
     photo: photo,
-  );
+  )
+    ..allergens = [...?productByJan(jan)?.allergens]
+    ..expiry = productByJan(jan)?.life ?? '';
+}
+
+/// ほしいものアラートに当たる言葉（なければ空）
+String watchHit(Member m, Deal d) {
+  for (final w in m.watch) {
+    if (w.isNotEmpty && d.title.contains(w)) return w;
+  }
+  return '';
+}
+
+/// 避けたい原材料のうち、この商品に含まれるもの
+List<String> allergyHit(Member m, Deal d) => d.allergens.where(m.avoid.contains).toList();
+
+/// 値下げが多い時間帯（多い順に上位3つの時）
+List<int> peakHours(Store st) {
+  final hs = List.generate(24, (i) => i)..sort((a, b) => st.hist[b].compareTo(st.hist[a]));
+  return hs.take(3).toList()..sort();
+}
+
+/// 店舗の満足度（%）。評価がなければ null
+int? satisfaction(Store st) => st.good + st.bad == 0 ? null : (st.good * 100 / (st.good + st.bad)).round();
+
+/// 購入の評価を店舗に反映する
+void ratePurchase(AppState s, Purchase p, int rating, List<String> tags) {
+  final st = storeById(s, p.storeId);
+  if (p.rating == 1) st.good--;
+  if (p.rating == -1) st.bad--;
+  p.rating = rating;
+  p.tags = tags;
+  if (rating == 1) st.good++;
+  if (rating == -1) st.bad++;
+  if (tags.isNotEmpty) {
+    st.voices.insert(0, tags.join('・'));
+    if (st.voices.length > 6) st.voices.removeLast();
+  }
+}
+
+/// 店員向けリマインド：値下げが多い時間帯なのに、直近60分に登録がない
+String? staffReminder(AppState s, String storeId) {
+  final st = storeById(s, storeId);
+  final h = DateTime.fromMillisecondsSinceEpoch(s.now).hour;
+  final pk = peakHours(st);
+  if (!pk.contains(h) && !pk.contains(h + 1)) return null;
+  final recent = s.deals.any((d) => d.storeId == storeId && s.now - d.createdAt < 60 * 60000);
+  if (recent) return null;
+  final when = pk.contains(h) ? '今' : '${h + 1}時から';
+  return '$whenは、この店で値下げが多い時間帯です（過去14日）。売場の見切り品をアプリにも登録しましょう';
 }
 
 /// 通知文の自動作成
@@ -223,6 +272,8 @@ class Extraction {
   int cat = 0;
   int time = 0;
   int cap = 0;
+  int watch = 0;
+  int allergy = 0;
   List<String> targets = [];
   String blocked = '';
 }
@@ -256,7 +307,13 @@ Extraction extract(AppState s, Deal d, {bool again = false}) {
       e.fav++;
     }
     e.area++;
-    if (!m.cats.contains(d.cat)) continue;
+    if (allergyHit(m, d).isNotEmpty) {
+      e.allergy++;
+      continue;
+    }
+    final w = watchHit(m, d).isNotEmpty;
+    if (!m.cats.contains(d.cat) && !w) continue;
+    if (w) e.watch++;
     e.cat++;
     if (!inWindow(nowMin, m.fromMin, m.toMin)) continue;
     e.time++;
@@ -280,6 +337,8 @@ Funnel _funnel(AppState s, Extraction e, int sent, String label, {String blocked
       near: e.near,
       fav: e.fav,
       route: e.route,
+      watch: e.watch,
+      allergy: e.allergy,
       stale: e.stale,
       cat: e.cat,
       time: e.time,
@@ -332,6 +391,8 @@ Notice? sendTo(AppState s, Deal d, List<String> ids, {bool again = false, String
         kind: k,
         title: k == 'auto'
             ? '自動値下げ！${st.name}'
+            : (!again && watchHit(memberById(s, id), d).isNotEmpty)
+            ? 'ほしいもの「${watchHit(memberById(s, id), d)}」が値下げ｜${st.name}'
             : (again ? 'さらに値下げ！${st.name}' : (d.isMikiri ? '値下げのお知らせ｜${st.name}' : 'タイムセール開始｜${st.name}')),
         body: d.message,
         at: s.now,
@@ -517,6 +578,15 @@ List<Notice> processReactions(AppState s) {
       }
       if (!r.bought && r.buyAt > 0 && r.buyAt <= s.now && r.visited) {
         r.bought = true;
+        // 購入した会員の一部が評価を付ける（模擬）
+        if (r.memberId.hashCode % 3 == 0) {
+          final st2 = storeById(s, d.storeId);
+          if (r.memberId.hashCode % 17 == 0) {
+            st2.bad++;
+          } else {
+            st2.good++;
+          }
+        }
         if (d.isMikiri) {
           if (d.status == 'active' && d.left > 0) {
             d.sold++;

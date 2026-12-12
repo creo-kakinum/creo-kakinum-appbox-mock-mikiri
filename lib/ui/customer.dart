@@ -827,6 +827,14 @@ class DealCard extends StatelessWidget {
             ]),
             const SizedBox(height: 2),
             Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, height: 1.3)),
+            if (allergyHit(c.meM, d).isNotEmpty || watchHit(c.meM, d).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(spacing: 4, runSpacing: 4, children: [
+                  if (watchHit(c.meM, d).isNotEmpty) Pill('ほしいもの', color: kOrange, icon: Icons.notifications_active_rounded),
+                  if (allergyHit(c.meM, d).isNotEmpty) Pill('${allergyHit(c.meM, d).join('・')}を含む', color: kRed, icon: Icons.warning_amber_rounded),
+                ]),
+              ),
             const SizedBox(height: 4),
             if (d.isMikiri)
               PriceLine(d: d)
@@ -976,6 +984,8 @@ class DealPage extends StatelessWidget {
                     ),
                   ]),
                   if (live) ...[const SizedBox(height: 12), _ForecastCard(c: c, d: d)] else const SizedBox(height: 12),
+                  _ItemInfo(c: c, d: d),
+                  const SizedBox(height: 12),
                   Panel(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StorePage(c: c, id: st.id))),
                     padding: const EdgeInsets.all(14),
@@ -987,6 +997,15 @@ class DealPage extends StatelessWidget {
                           Text(st.name, style: const TextStyle(fontWeight: FontWeight.w900)),
                           Text('${distLabel(dist)}・徒歩約${walkMin(dist)}分・${storeOpen(s, st) ? '営業中' : '営業時間外'}（〜${minLabel(st.closeMin)}）',
                               style: TextStyle(fontSize: 12, color: mutedColor(context))),
+                          if (satisfaction(st) != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Row(children: [
+                                const Icon(Icons.thumb_up_alt_rounded, size: 13, color: kGreen),
+                                const SizedBox(width: 4),
+                                Text('値下げ品の満足度 ${satisfaction(st)}%（${st.good + st.bad}件）', style: const TextStyle(fontSize: 12, color: kGreen, fontWeight: FontWeight.w800)),
+                              ]),
+                            ),
                         ]),
                       ),
                       Icon(Icons.chevron_right_rounded, color: mutedColor(context)),
@@ -1029,6 +1048,61 @@ class DealPage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 商品の情報：消費期限・特定原材料・価格の約束（利用者の要望より）
+class _ItemInfo extends StatelessWidget {
+  const _ItemInfo({required this.c, required this.d});
+  final AppController c;
+  final Deal d;
+  @override
+  Widget build(BuildContext context) {
+    final hit = allergyHit(c.meM, d);
+    final food = ['惣菜・弁当', '生鮮', 'パン・日配'].contains(d.cat);
+    return Panel(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.fact_check_rounded, size: 18, color: kGreen),
+          const SizedBox(width: 6),
+          const Text('商品の情報', style: TextStyle(fontWeight: FontWeight.w900)),
+          const Spacer(),
+          if (d.expiry.isNotEmpty) Pill(d.expiry.startsWith('使用期限') ? d.expiry : '消費期限 ${d.expiry}', color: kOrange, icon: Icons.event_rounded),
+        ]),
+        if (hit.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: kRed.withValues(alpha: .1), borderRadius: BorderRadius.circular(12), border: Border.all(color: kRed.withValues(alpha: .4))),
+            child: Row(children: [
+              const Icon(Icons.warning_amber_rounded, color: kRed, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text('避けたい原材料（${hit.join('・')}）が含まれています', style: const TextStyle(color: kRed, fontWeight: FontWeight.w800, fontSize: 13))),
+            ]),
+          ),
+        ],
+        if (food) ...[
+          const SizedBox(height: 10),
+          Text('特定原材料（7品目）', style: TextStyle(fontSize: 12, color: mutedColor(context), fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            if (d.allergens.isEmpty) const Pill('含まない', color: kGreen, icon: Icons.check_rounded),
+            for (final a in d.allergens) Pill(a, color: hit.contains(a) ? kRed : kInk, solid: hit.contains(a)),
+          ]),
+        ],
+        const SizedBox(height: 10),
+        for (final t in const ['売場の値引きシールと同じ価格です（アプリだけの価格差なし）', '手数料・予約料はかかりません。レジで会員証を見せるだけ'])
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.verified_rounded, size: 15, color: kGreen),
+              const SizedBox(width: 6),
+              Expanded(child: Text(t, style: const TextStyle(fontSize: 12.5, height: 1.5))),
+            ]),
+          ),
+      ]),
     );
   }
 }
@@ -1347,6 +1421,37 @@ class StorePage extends StatelessWidget {
                 ),
               ]),
             ),
+            Panel(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('値下げが多い時間帯', style: TextStyle(fontWeight: FontWeight.w900)),
+                Text('過去14日間の値下げ登録数。この時間に寄るとお得に出会いやすい', style: TextStyle(fontSize: 12, color: mutedColor(context))),
+                const SizedBox(height: 10),
+                PeakChart(st: st, nowHour: DateTime.fromMillisecondsSinceEpoch(s.now).hour),
+              ]),
+            ),
+            if (satisfaction(st) != null)
+              Panel(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Text('値下げ品の満足度', style: TextStyle(fontWeight: FontWeight.w900)),
+                    const Spacer(),
+                    Text('${satisfaction(st)}%', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: kGreen)),
+                    Text('（${st.good + st.bad}件）', style: TextStyle(fontSize: 12, color: mutedColor(context))),
+                  ]),
+                  const SizedBox(height: 8),
+                  for (final v in st.voices.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(children: [
+                        Icon(Icons.format_quote_rounded, size: 15, color: mutedColor(context)),
+                        const SizedBox(width: 4),
+                        Expanded(child: Text(v, style: const TextStyle(fontSize: 12.5))),
+                      ]),
+                    ),
+                ]),
+              ),
             SizedBox(
               width: double.infinity,
               child: fav
@@ -1506,7 +1611,7 @@ class _CardTab extends StatelessWidget {
       for (final p in s.me.purchases)
         Panel(
           padding: const EdgeInsets.all(14),
-          child: Row(children: [
+          child: Column(children: [Row(children: [
             const IconDot(Icons.receipt_rounded),
             const SizedBox(width: 12),
             Expanded(
@@ -1522,10 +1627,73 @@ class _CardTab extends StatelessWidget {
               ])
             else
               Text('×${p.qty}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          ]),
+          ]), _RateRow(c: c, p: p)]),
         ),
     ]);
   }
+}
+
+/// 購入後のひとこと評価（品質への不安に応える）
+class _RateRow extends StatelessWidget {
+  const _RateRow({required this.c, required this.p});
+  final AppController c;
+  final Purchase p;
+  static const goodTags = ['おいしかった', '表示どおり', '量が多い'];
+  static const badTags = ['鮮度がいまいち', '表示と違った', '硬かった'];
+  @override
+  Widget build(BuildContext context) {
+    if (p.rating != 0) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(children: [
+          Icon(p.rating == 1 ? Icons.thumb_up_alt_rounded : Icons.thumb_down_alt_rounded, size: 15, color: p.rating == 1 ? kGreen : kRed),
+          const SizedBox(width: 6),
+          Expanded(child: Text('評価済み${p.tags.isEmpty ? '' : '：${p.tags.join('・')}'}', style: TextStyle(fontSize: 12, color: mutedColor(context)))),
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(children: [
+        Expanded(child: Text('品質はいかがでしたか？', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: mutedColor(context)))),
+        _rb(context, 1, Icons.thumb_up_alt_rounded, kGreen, '満足'),
+        const SizedBox(width: 6),
+        _rb(context, -1, Icons.thumb_down_alt_rounded, kRed, '不満'),
+      ]),
+    );
+  }
+
+  Widget _rb(BuildContext context, int r, IconData icon, Color color, String label) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: color, side: BorderSide(color: color.withValues(alpha: .5))),
+        onPressed: () async {
+          final chosen = <String>{};
+          final ok = await showModalBottomSheet<bool>(
+            context: context,
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, set) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${p.name}：$label', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                    const SizedBox(height: 4),
+                    Text('当てはまるものを選んでください（お店に届きます）', style: TextStyle(fontSize: 12, color: mutedColor(ctx))),
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final t in r == 1 ? goodTags : badTags)
+                        FilterChip(label: Text(t), selected: chosen.contains(t), onSelected: (v) => set(() => v ? chosen.add(t) : chosen.remove(t))),
+                    ]),
+                    const SizedBox(height: 16),
+                    SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('送信する'))),
+                  ]),
+                ),
+              ),
+            ),
+          );
+          if (ok == true) c.rate(p, r, chosen.toList());
+        },
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+      );
 }
 
 /// フードロス削減の見える化（救った食品とバッジ）
@@ -1638,6 +1806,19 @@ class _SettingsTab extends StatelessWidget {
       ]),
       const SectionTitle('受け取る距離'),
       DistancePicker(value: m.distance, onChanged: (v) => c.updatePrefs(distance: v)),
+      const SectionTitle('ほしいものアラート', sub: '登録した言葉を含む商品が値下げされたら、カテゴリの設定に関係なくお知らせ'),
+      _WatchEditor(c: c),
+      const SectionTitle('避けたい原材料', sub: '含む値下げは通知しません。商品ページにも注意を表示'),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final a in kAllergens)
+          FilterChip(
+            label: Text(a),
+            selected: m.avoid.contains(a),
+            selectedColor: kRed.withValues(alpha: .15),
+            checkmarkColor: kRed,
+            onSelected: (_) => c.toggleAvoid(a),
+          ),
+      ]),
       const SectionTitle('帰り道モード', sub: '会社 → 自宅の道沿いのお店も、帰る時間帯だけお知らせ'),
       Panel(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
@@ -1752,5 +1933,58 @@ class _SettingsTab extends StatelessWidget {
       const SizedBox(height: 8),
       Center(child: Text('$kAppName  ver 0.9.0', style: TextStyle(fontSize: 12, color: mutedColor(context)))),
     ]);
+  }
+}
+
+class _WatchEditor extends StatefulWidget {
+  const _WatchEditor({required this.c});
+  final AppController c;
+  @override
+  State<_WatchEditor> createState() => _WatchEditorState();
+}
+
+class _WatchEditorState extends State<_WatchEditor> {
+  final _t = TextEditingController();
+  static const ideas = ['唐揚げ', '寿司', '食パン', '牛乳', 'ヨーグルト', '刺身'];
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  void _add(String v) {
+    widget.c.addWatch(v);
+    _t.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.c.meM;
+    return Panel(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _t,
+              decoration: const InputDecoration(hintText: '例：唐揚げ', isDense: true, prefixIcon: Icon(Icons.search_rounded)),
+              onSubmitted: _add,
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: () => _add(_t.text), child: const Text('追加')),
+        ]),
+        const SizedBox(height: 10),
+        if (m.watch.isEmpty) Text('まだ登録がありません', style: TextStyle(fontSize: 12.5, color: mutedColor(context))),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final w in m.watch) InputChip(avatar: const Icon(Icons.notifications_active_rounded, size: 16, color: kOrange), label: Text(w), onDeleted: () => widget.c.removeWatch(w)),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final w in ideas.where((x) => !m.watch.contains(x)).take(4))
+            ActionChip(label: Text('+ $w', style: const TextStyle(fontSize: 12)), visualDensity: VisualDensity.compact, onPressed: () => _add(w)),
+        ]),
+      ]),
+    );
   }
 }

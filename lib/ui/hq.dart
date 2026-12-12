@@ -171,6 +171,25 @@ class _Dashboard extends StatelessWidget {
           Metric('キープの利用', '${e.kept}件', sub: '15分の取り置き', icon: Icons.lock_clock_rounded),
         ],
       ),
+      const SectionTitle('利用者の要望への対応', sub: '類似アプリの不満（売り切れ後の通知・アレルギー・品質・割引の小ささ）への対策'),
+      GridView.count(
+        crossAxisCount: wide ? 4 : 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: wide ? 2.1 : 1.8,
+        children: [
+          Metric('ほしいもので対象に', '${today.fold<int>(0, (a, d) => a + d.funnels.fold<int>(0, (b, f) => b + f.watch))}人', sub: 'カテゴリ外でも登録語で通知', color: kOrange, icon: Icons.notifications_active_rounded),
+          Metric('アレルゲンで除外', '${today.fold<int>(0, (a, d) => a + d.funnels.fold<int>(0, (b, f) => b + f.allergy))}人', sub: '避けたい原材料を含む通知を止めた', color: kRed, icon: Icons.health_and_safety_rounded),
+          Metric('値下げ品の満足度', '${() {
+            final g = s.stores.fold<int>(0, (a, x) => a + x.good);
+            final b = s.stores.fold<int>(0, (a, x) => a + x.bad);
+            return g + b == 0 ? 0 : (g * 100 / (g + b)).round();
+          }()}%', sub: '購入後のひとこと評価（全店）', color: kGreen, icon: Icons.thumb_up_alt_rounded),
+          Metric('値引き率の下限', '${s.rules.minPercent}%', sub: '本部ルール', icon: Icons.rule_rounded),
+        ],
+      ),
       const SectionTitle('店舗別'),
       Card(
         child: SingleChildScrollView(
@@ -187,6 +206,8 @@ class _Dashboard extends StatelessWidget {
               DataColumn(label: Text('販売'), numeric: true),
               DataColumn(label: Text('回収額'), numeric: true),
               DataColumn(label: Text('売れ残り'), numeric: true),
+              DataColumn(label: Text('満足度'), numeric: true),
+              DataColumn(label: Text('最近の声')),
             ],
             rows: [
               for (final st in s.stores)
@@ -202,6 +223,8 @@ class _Dashboard extends StatelessWidget {
                     DataCell(Text('${x.sold}')),
                     DataCell(Text(yen(x.recovered))),
                     DataCell(Text('${x.leftover}')),
+                    DataCell(Text(satisfaction(st) == null ? '—' : '${satisfaction(st)}%（不満${st.bad}）')),
+                    DataCell(Text(st.voices.isEmpty ? '—' : st.voices.first)),
                   ]);
                 }(),
             ],
@@ -458,6 +481,8 @@ class _RulesViewState extends State<_RulesView> {
             stepper('店舗あたりの1日の配信回数', '超えると登録はできるが配信しない', r.storeDailyCap, 1, 20, 1, '回', (v) => r.storeDailyCap = v),
             const Divider(),
             stepper('位置情報の有効期限', 'これより古い位置の会員は「近く」とみなさない', r.locTtl, 5, 120, 5, '分', (v) => r.locTtl = v),
+            const Divider(),
+            stepper('値引き率の下限', 'これ未満の値引きは登録できない（「割引が小さい」不満の対策）', r.minPercent, 0, 50, 10, '%', (v) => r.minPercent = v),
             const Divider(),
             stepper('既定の配信範囲', '店員アプリの登録画面の初期値', r.defaultRadius, 300, 2000, 100, 'm', (v) => r.defaultRadius = v),
             const Divider(),

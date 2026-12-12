@@ -445,7 +445,8 @@ class FunnelView extends StatelessWidget {
         ('対象の会員', e.total),
         ('通知を許可', e.notif),
         ('配信エリア内／お気に入り', e.area),
-        ('興味カテゴリが一致', e.cat),
+        ('アレルゲン除外後', e.area - e.allergy),
+        ('興味カテゴリ／ほしいもの一致', e.cat),
         ('受け取り時間帯の内', e.time),
         ('1日の受信上限の内', e.cap),
       ];
@@ -454,7 +455,8 @@ class FunnelView extends StatelessWidget {
         ('対象の会員', f.total),
         ('通知を許可', f.notif),
         ('配信エリア内／お気に入り', f.area),
-        ('興味カテゴリが一致', f.cat),
+        ('アレルゲン除外後', f.area - f.allergy),
+        ('興味カテゴリ／ほしいもの一致', f.cat),
         ('受け取り時間帯の内', f.time),
         ('1日の受信上限の内', f.cap),
         ('配信した人数', f.sent),
@@ -468,7 +470,7 @@ class FunnelView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(children: [
-            SizedBox(width: 150, child: Text(rows[i].$1, style: const TextStyle(fontSize: 12.5))),
+            SizedBox(width: 168, child: Text(rows[i].$1, style: const TextStyle(fontSize: 12.5))),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, cs) => Stack(children: [
@@ -926,6 +928,44 @@ class Empty extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(text, textAlign: TextAlign.center, style: TextStyle(color: mutedColor(context), height: 1.7, fontSize: 13)),
+      ]),
+    );
+  }
+}
+
+/// 時間帯別の値下げ件数（棒グラフ）。値下げが多い上位3つを強調
+class PeakChart extends StatelessWidget {
+  const PeakChart({super.key, required this.st, this.nowHour = -1, this.dark = false});
+  final Store st;
+  final int nowHour;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) {
+    final from = st.openMin ~/ 60;
+    final to = (st.closeMin + 59) ~/ 60;
+    final mx = st.hist.reduce((a, b) => a > b ? a : b).clamp(1, 999);
+    final pk = peakHours(st);
+    final muted = dark ? Colors.white54 : mutedColor(context);
+    return SizedBox(
+      height: 96,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (var h = from; h < to; h++)
+          Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+              if (pk.contains(h)) Text('${st.hist[h]}', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: kRed)),
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                height: 4 + 60 * st.hist[h] / mx,
+                decoration: BoxDecoration(
+                  color: pk.contains(h) ? kRed : (dark ? Colors.white24 : kGreen.withValues(alpha: .35)),
+                  borderRadius: BorderRadius.circular(3),
+                  border: h == nowHour ? Border.all(color: kBlue, width: 2) : null,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(h % 2 == 0 ? '$h' : '', style: TextStyle(fontSize: 9.5, color: h == nowHour ? kBlue : muted, fontWeight: FontWeight.w800)),
+            ]),
+          ),
       ]),
     );
   }

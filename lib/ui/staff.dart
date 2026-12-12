@@ -139,6 +139,17 @@ class StaffHome extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (staffReminder(s, st.id) != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: kTag.withValues(alpha: .25), borderRadius: BorderRadius.circular(14), border: Border.all(color: kOrange.withValues(alpha: .5))),
+                child: Row(children: [
+                  const Icon(Icons.alarm_rounded, color: kOrange),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(staffReminder(s, st.id)!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.5))),
+                ]),
+              ),
             Row(children: [
               Expanded(
                 child: _BigButton(
@@ -160,6 +171,8 @@ class StaffHome extends StatelessWidget {
                 ),
               ),
             ]),
+            const SectionTitle('値下げが多い時間帯（過去14日）', sub: 'この時間の前に売場を回って、見切り品を登録'),
+            Panel(padding: const EdgeInsets.fromLTRB(12, 14, 12, 10), child: PeakChart(st: st, nowHour: DateTime.fromMillisecondsSinceEpoch(s.now).hour)),
             const SectionTitle('今日の効果（この店舗）'),
             GridView.count(
               crossAxisCount: 4,
@@ -428,7 +441,9 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
                       Expanded(
                         child: step < 3
                             ? FilledButton(
-                                onPressed: () => setState(() {
+                                onPressed: step == 1 && pct < c.s.rules.minPercent
+                                    ? null
+                                    : () => setState(() {
                                   step++;
                                   if (step == 2 && !msgEdited) msg.text = draft().message;
                                 }),
@@ -520,13 +535,17 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
         crossAxisSpacing: 10,
         children: [
           for (final v in [10, 20, 30, 40, 50])
-            _StickerChoice(
-              on: yenOff == 0 && percent == v,
-              onTap: () => setState(() {
-                percent = v;
-                yenOff = 0;
-              }),
-              child: Sticker(percent: v, size: 54, angle: 0),
+            Opacity(
+              opacity: v < s.rules.minPercent ? .3 : 1,
+              child: _StickerChoice(
+                on: yenOff == 0 && percent == v,
+                onTap: () => setState(() {
+                  if (v < s.rules.minPercent) return;
+                  percent = v;
+                  yenOff = 0;
+                }),
+                child: Sticker(percent: v, size: 54, angle: 0),
+              ),
             ),
           for (final v in [50, 100])
             _StickerChoice(
@@ -562,6 +581,18 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
           Sticker(percent: pct, size: 64),
         ]),
       ),
+      if (pct < s.rules.minPercent)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text('本部ルール：値引き率は${s.rules.minPercent}%以上にしてください（現在${pct}%）。「割引が小さすぎる」という利用者の不満を防ぐためのルールです。',
+              style: const TextStyle(color: kRed, fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.5)),
+        ),
+      if (p!.allergens.isNotEmpty || p!.life.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text('アプリに表示：${p!.life.isEmpty ? '' : '期限 ${p!.life}　'}${p!.allergens.isEmpty ? '' : '特定原材料 ${p!.allergens.join('・')}'}（商品マスタから自動）',
+              style: TextStyle(fontSize: 12, color: mutedColor(context))),
+        ),
       const SectionTitle('数量'),
       Row(children: [
         IconButton.filledTonal(onPressed: qty > 1 ? () => setState(() => qty--) : null, icon: const Icon(Icons.remove)),
@@ -1124,7 +1155,7 @@ class _RegisterTimesalePageState extends State<RegisterTimesalePage> {
             ),
             const SectionTitle('値引き'),
             Wrap(spacing: 8, children: [
-              for (final v in [10, 20, 30, 50]) ChoiceChip(label: Text(v == 50 ? '半額' : '$v%引き'), selected: percent == v, onSelected: (_) => setState(() => percent = v)),
+              for (final v in [10, 20, 30, 50].where((v) => v >= c.s.rules.minPercent)) ChoiceChip(label: Text(v == 50 ? '半額' : '$v%引き'), selected: percent == v, onSelected: (_) => setState(() => percent = v)),
             ]),
             const SectionTitle('開始'),
             Wrap(spacing: 8, children: [

@@ -245,4 +245,42 @@ void main() {
     expect(d.percent, 50);
     expect(d.autoDone, isTrue);
   });
+
+  test('ほしいものアラート：カテゴリ外でも登録語を含めば届く', () {
+    final s = ready();
+    me(s).cats = ['化粧品'];
+    expect(deliver(s, mk(s), label: 't'), isNull);
+    me(s).watch = ['弁当'];
+    final n = deliver(s, mk(s), label: 't');
+    expect(n, isNotNull);
+    expect(n!.title, contains('ほしいもの'));
+  });
+
+  test('避けたい原材料を含む値下げは届かない', () {
+    final s = ready();
+    final d = mk(s)..allergens = ['卵', '小麦'];
+    me(s).avoid = ['卵'];
+    expect(deliver(s, d, label: 't'), isNull);
+    expect(d.funnels.last.allergy, greaterThan(0));
+  });
+
+  test('購入の評価が店舗の満足度に反映される', () {
+    final s = ready();
+    final st = storeById(s, 'S1');
+    final g = st.good;
+    final p = Purchase(at: s.now, dealId: 'x', name: 'テスト', storeId: 'S1', qty: 1, price: 500, sale: 350);
+    ratePurchase(s, p, 1, ['おいしかった']);
+    expect(st.good, g + 1);
+    expect(st.voices.first, 'おいしかった');
+    ratePurchase(s, p, -1, []);
+    expect(st.good, g);
+  });
+
+  test('商品マスタの特定原材料が値下げに付く', () {
+    final s = ready();
+    final d = newDeal(s, storeId: 'S1', kind: 'mikiri', title: '牛乳', cat: 'パン・日配', jan: '4900000000097', price: 228, sale: 114, percent: 50, qty: 1,
+        startAt: s.now, endAt: s.now + 1000, radius: 500, toNear: true, toFav: false, message: '', staff: 'S101');
+    expect(d.allergens, ['乳']);
+    expect(peakHours(storeById(s, 'S1')), isNotEmpty);
+  });
 }

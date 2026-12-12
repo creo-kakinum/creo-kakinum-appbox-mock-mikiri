@@ -2,6 +2,9 @@
 
 const List<String> kCats = ['惣菜・弁当', '生鮮', 'パン・日配', '医薬品・日用品', '化粧品'];
 
+/// 表示が義務の特定原材料（7品目）
+const List<String> kAllergens = ['卵', '乳', '小麦', 'えび', 'かに', 'そば', '落花生'];
+
 /// APPBOX「店舗情報」に相当する店舗データ。x・y は架空の町の座標（メートル）
 class Store {
   Store({
@@ -31,6 +34,14 @@ class Store {
   /// アプリに掲載するか
   bool listed;
 
+  /// お客さまの評価（満足・不満の件数）と最近の声
+  int good = 0;
+  int bad = 0;
+  List<String> voices = [];
+
+  /// 時間帯（0〜23時）ごとの過去14日間の値下げ件数（値下げが多い時間帯の表示）
+  List<int> hist = List.filled(24, 0);
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -42,8 +53,12 @@ class Store {
         'openMin': openMin,
         'closeMin': closeMin,
         'listed': listed,
+        'good': good,
+        'bad': bad,
+        'voices': voices,
+        'hist': hist,
       };
-  factory Store.fromJson(Map<String, dynamic> j) => Store(
+  factory Store.fromJson(Map<String, dynamic> j) => _storeExtra(j, Store(
         id: j['id'] as String,
         name: j['name'] as String,
         address: j['address'] as String,
@@ -54,15 +69,28 @@ class Store {
         openMin: j['openMin'] as int,
         closeMin: j['closeMin'] as int,
         listed: j['listed'] as bool? ?? true,
-      );
+      ));
+  static Store _storeExtra(Map<String, dynamic> j, Store st) {
+    st.good = j['good'] as int? ?? 0;
+    st.bad = j['bad'] as int? ?? 0;
+    st.voices = (j['voices'] as List? ?? []).cast<String>();
+    st.hist = List<int>.from(j['hist'] as List? ?? List.filled(24, 0));
+    return st;
+  }
 }
 
 class Product {
-  const Product(this.jan, this.name, this.cat, this.price);
+  const Product(this.jan, this.name, this.cat, this.price, {this.allergens = const [], this.life = ''});
   final String jan;
   final String name;
   final String cat;
   final int price;
+
+  /// 特定原材料
+  final List<String> allergens;
+
+  /// 消費期限・使用期限の表示
+  final String life;
 }
 
 /// 来店・購入などの反応の予定（他の会員の動きを再現するため）
@@ -105,6 +133,8 @@ class Funnel {
     required this.near,
     required this.fav,
     this.route = 0,
+    this.watch = 0,
+    this.allergy = 0,
     required this.stale,
     required this.cat,
     required this.time,
@@ -120,6 +150,10 @@ class Funnel {
   final int near;
   final int fav;
   final int route;
+
+  /// ほしいものアラートで対象になった人数／アレルゲンで除外した人数
+  final int watch;
+  final int allergy;
   final int stale;
   final int cat;
   final int time;
@@ -138,6 +172,8 @@ class Funnel {
         'near': near,
         'fav': fav,
         'route': route,
+        'watch': watch,
+        'allergy': allergy,
         'stale': stale,
         'cat': cat,
         'time': time,
@@ -154,6 +190,8 @@ class Funnel {
         near: j['near'] as int,
         fav: j['fav'] as int,
         route: j['route'] as int? ?? 0,
+        watch: j['watch'] as int? ?? 0,
+        allergy: j['allergy'] as int? ?? 0,
         stale: j['stale'] as int,
         cat: j['cat'] as int,
         time: j['time'] as int,
@@ -242,6 +280,10 @@ class Deal {
   List<Keep> keeps = [];
   int keptTotal = 0;
 
+  /// 特定原材料と消費期限（商品マスタから）
+  List<String> allergens = [];
+  String expiry = '';
+
   bool get isMikiri => kind == 'mikiri';
   bool get live => status == 'active';
   int get left => qty - sold - keeps.length < 0 ? 0 : qty - sold - keeps.length;
@@ -286,6 +328,8 @@ class Deal {
         'autoDone': autoDone,
         'keeps': keeps.map((k) => k.toJson()).toList(),
         'keptTotal': keptTotal,
+        'allergens': allergens,
+        'expiry': expiry,
       };
   factory Deal.fromJson(Map<String, dynamic> j) {
     final d = Deal(
@@ -329,6 +373,8 @@ class Deal {
     d.autoDone = j['autoDone'] as bool? ?? false;
     d.keeps = (j['keeps'] as List? ?? []).map((e) => Keep.fromJson(e as Map<String, dynamic>)).toList();
     d.keptTotal = j['keptTotal'] as int? ?? 0;
+    d.allergens = (j['allergens'] as List? ?? []).cast<String>();
+    d.expiry = j['expiry'] as String? ?? '';
     return d;
   }
 }
@@ -378,6 +424,10 @@ class Member {
   int commFrom = 17 * 60;
   int commTo = 20 * 60;
 
+  /// ほしいものアラート（商品名に含まれる言葉）と、避けたい原材料
+  List<String> watch = [];
+  List<String> avoid = [];
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -401,6 +451,8 @@ class Member {
         'oy': oy,
         'commFrom': commFrom,
         'commTo': commTo,
+        'watch': watch,
+        'avoid': avoid,
       };
   factory Member.fromJson(Map<String, dynamic> j) {
     final m = Member(
@@ -427,6 +479,8 @@ class Member {
     m.oy = (j['oy'] as num? ?? 0).toDouble();
     m.commFrom = j['commFrom'] as int? ?? 17 * 60;
     m.commTo = j['commTo'] as int? ?? 20 * 60;
+    m.watch = (j['watch'] as List? ?? []).cast<String>();
+    m.avoid = (j['avoid'] as List? ?? []).cast<String>();
     return m;
   }
 }
@@ -474,7 +528,11 @@ class Purchase {
   final int qty;
   final int price;
   final int sale;
-  Map<String, dynamic> toJson() => {'at': at, 'dealId': dealId, 'name': name, 'storeId': storeId, 'qty': qty, 'price': price, 'sale': sale};
+
+  /// 購入後の評価（0 = 未評価、1 = 満足、-1 = 不満）とひとこと
+  int rating = 0;
+  List<String> tags = [];
+  Map<String, dynamic> toJson() => {'at': at, 'dealId': dealId, 'name': name, 'storeId': storeId, 'qty': qty, 'price': price, 'sale': sale, 'rating': rating, 'tags': tags};
   factory Purchase.fromJson(Map<String, dynamic> j) => Purchase(
         at: j['at'] as int,
         dealId: j['dealId'] as String,
@@ -483,7 +541,9 @@ class Purchase {
         qty: j['qty'] as int,
         price: j['price'] as int,
         sale: j['sale'] as int,
-      );
+      )
+        ..rating = j['rating'] as int? ?? 0
+        ..tags = (j['tags'] as List? ?? []).cast<String>();
 }
 
 class LogEntry {
@@ -505,6 +565,9 @@ class Rules {
   int defaultRadius = 1000;
   bool geoEntry = true;
 
+  /// 値引き率の下限（これ未満は登録できない）
+  int minPercent = 20;
+
   Map<String, dynamic> toJson() => {
         'memberDailyCap': memberDailyCap,
         'storeDailyCap': storeDailyCap,
@@ -513,6 +576,7 @@ class Rules {
         'locTtl': locTtl,
         'defaultRadius': defaultRadius,
         'geoEntry': geoEntry,
+        'minPercent': minPercent,
       };
   static Rules fromJson(Map<String, dynamic> j) {
     final r = Rules();
@@ -523,6 +587,7 @@ class Rules {
     r.locTtl = j['locTtl'] as int;
     r.defaultRadius = j['defaultRadius'] as int;
     r.geoEntry = j['geoEntry'] as bool? ?? true;
+    r.minPercent = j['minPercent'] as int? ?? 20;
     return r;
   }
 }
@@ -585,7 +650,7 @@ class AppState {
     required this.members,
     required this.deals,
   });
-  static const int version = 3;
+  static const int version = 4;
   int now;
   double speed = 1;
   bool reactionsOn = true;

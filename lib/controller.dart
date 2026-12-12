@@ -383,6 +383,7 @@ class AppController extends ChangeNotifier {
     d.autoPercent = draft.autoPercent;
     s.deals.add(d);
     final st = storeById(s, d.storeId);
+    st.hist[DateTime.fromMillisecondsSinceEpoch(s.now).hour]++;
     if (d.status == 'active') {
       final n = deliver(s, d, label: '登録時の配信');
       final f = d.funnels.last;
@@ -472,6 +473,40 @@ class AppController extends ChangeNotifier {
     final m = meM;
     m.commute = on;
     log('お客さま', on ? '帰り道モードをオン（会社→自宅・${minLabel(m.commFrom)}〜${minLabel(m.commTo)}）' : '帰り道モードをオフ');
+    commit();
+  }
+
+  /// ほしいものアラートの言葉を追加・削除
+  void addWatch(String w) {
+    final t = w.trim();
+    if (t.isEmpty || meM.watch.contains(t)) return;
+    meM.watch.add(t);
+    log('お客さま', 'ほしいものアラートに「$t」を追加');
+    commit();
+  }
+
+  void removeWatch(String w) {
+    meM.watch.remove(w);
+    commit();
+  }
+
+  /// 避けたい原材料の切り替え
+  void toggleAvoid(String a) {
+    if (!meM.avoid.remove(a)) meM.avoid.add(a);
+    commit();
+  }
+
+  /// 購入後の評価
+  void rate(Purchase p, int rating, List<String> tags) {
+    ratePurchase(s, p, rating, tags);
+    log('お客さま', '${p.name} を評価：${rating == 1 ? '満足' : '不満'}${tags.isEmpty ? '' : '（${tags.join('・')}）'}');
+    say('評価を送信しました。お店に届きます');
+    commit();
+  }
+
+  void setMinPercent(int v) {
+    s.rules.minPercent = v;
+    log('本部', '値引き率の下限を$v%に変更');
     commit();
   }
 
