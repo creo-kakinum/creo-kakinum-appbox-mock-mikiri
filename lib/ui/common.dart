@@ -95,7 +95,7 @@ class CatThumb extends StatelessWidget {
                   color: photo ? Colors.white : Color.lerp(c, Colors.black, .08),
                   shadows: photo ? [Shadow(color: Colors.black.withValues(alpha: .25), blurRadius: sz * .08, offset: Offset(0, sz * .03))] : null),
             ),
-            if (photo)
+            if (photo && sz < 140)
               Positioned(
                 right: sz * .07,
                 bottom: sz * .07,

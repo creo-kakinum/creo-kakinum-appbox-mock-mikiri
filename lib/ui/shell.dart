@@ -343,7 +343,9 @@ class _MockBar extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               // ユーザー切替
-              Flexible(
+              Expanded(
+                child: Align(
+                alignment: Alignment.centerLeft,
                 child: PopupMenuButton<String>(
                   tooltip: 'ユーザーを切り替える',
                   position: PopupMenuPosition.under,
@@ -389,8 +391,9 @@ class _MockBar extends StatelessWidget {
                   },
                   child: _BarChip(icon: Icons.person_rounded, label: user, flexible: true),
                 ),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 4),
               // 模擬時刻（タップで速さ・時刻送り）
               PopupMenuButton<String>(
                 tooltip: '模擬時刻',
