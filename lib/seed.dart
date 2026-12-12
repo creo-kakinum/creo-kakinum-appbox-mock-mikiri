@@ -48,6 +48,14 @@ const List<Place> kPlaces = [
 ];
 
 const String kMeId = 'M001';
+
+/// モックで切り替えられるお客さま（会員）
+const List<String> kPersonas = ['M001', 'M002', 'M003'];
+const Map<String, String> kPersonaNote = {
+  'M001': '初めて使う',
+  'M002': '会社帰り・帰り道モード',
+  'M003': '位置情報オフ・お気に入り店舗のみ',
+};
 const String kStaffPin = '1234';
 
 /// 店員の模擬アカウント
@@ -88,8 +96,49 @@ AppState seedState({String scenario = 'standard'}) {
     ..ox = kPlaces[3].x
     ..oy = kPlaces[3].y;
   members.add(me);
+  // デモ 太郎：会社帰りに寄る（帰り道モード・初期設定済み）
+  members.add(Member(
+    id: 'M002',
+    name: 'デモ 太郎',
+    x: kPlaces[3].x,
+    y: kPlaces[3].y,
+    locAge: 0,
+    notif: true,
+    loc: true,
+    cats: ['惣菜・弁当', '生鮮'],
+    distance: 500,
+    fromMin: 9 * 60,
+    toMin: 21 * 60,
+    fav: <String>[],
+  )
+    ..commute = true
+    ..hx = kPlaces[0].x + 300
+    ..hy = kPlaces[0].y - 80
+    ..ox = kPlaces[3].x
+    ..oy = kPlaces[3].y
+    ..commFrom = 17 * 60
+    ..commTo = 20 * 60);
+  // デモ 恵子：位置情報はオフ、お気に入り店舗の値下げだけ受け取る（初期設定済み）
+  members.add(Member(
+    id: 'M003',
+    name: 'デモ 恵子',
+    x: kPlaces[4].x,
+    y: kPlaces[4].y,
+    locAge: 0,
+    notif: true,
+    loc: false,
+    cats: ['パン・日配', '医薬品・日用品', '化粧品', '惣菜・弁当'],
+    distance: 1000,
+    fromMin: 9 * 60,
+    toMin: 21 * 60,
+    fav: ['S1', 'S3'],
+  )
+    ..hx = kPlaces[4].x
+    ..hy = kPlaces[4].y
+    ..ox = kPlaces[3].x
+    ..oy = kPlaces[3].y);
   const surnames = ['青木', '石井', '上田', '江口', '大野', '加藤', '木村', '工藤', '小林', '斎藤', '清水', '田中', '千葉', '中村', '西田', '野口', '橋本', '藤井', '松本', '森'];
-  for (var i = 2; i <= 80; i++) {
+  for (var i = 4; i <= 80; i++) {
     final st = stores[rnd.nextInt(3)];
     final ang = rnd.nextDouble() * pi * 2;
     final r = 120 + rnd.nextDouble() * 1500 * (rnd.nextDouble() < .75 ? .6 : 1.2);
@@ -129,7 +178,15 @@ AppState seedState({String scenario = 'standard'}) {
     }
   }
   final s = AppState(now: start, stores: stores, members: members, deals: []);
-  s.me.loggedIn = false;
+  for (final pid in ['M002', 'M003']) {
+    s.mes[pid] = MyApp()
+      ..agreed = true
+      ..locAsked = true
+      ..notifAsked = true
+      ..setupDone = true
+      ..loggedIn = true;
+    memberById(s, pid).locAt = start;
+  }
   if (scenario == 'empty') return s;
 
   // すでに登録・配信済みの見切り品（駅前店）

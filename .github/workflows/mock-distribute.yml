@@ -40,6 +40,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: 同梱フォント（Zen Maru Gothic）を取得して文字を絞る
+        run: bash tool/fetch_fonts.sh
+
       - name: プラットフォームのひな形を生成（lib/・web/manifest.json は上書きしない）
         run: |
           flutter create . --platforms=android,web --project-name mikiri --org jp.example.chikatoku

@@ -6,6 +6,7 @@ import '../controller.dart';
 import '../engine.dart';
 import '../env.dart';
 import '../models.dart';
+import '../seed.dart';
 import 'common.dart';
 import 'customer.dart';
 import 'hq.dart';
@@ -91,7 +92,7 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
   }
 }
 
-/// 全体の枠。モックでは「モック版」表示と、お客さまアプリ／店員アプリ／本部Web／操作パネルの切替を持つ
+/// 全体の枠。モックでは最上部の1行に「モック版・アプリ切替・ユーザー切替・模擬時刻・シナリオ」を集約する
 class Shell extends StatefulWidget {
   const Shell({super.key, required this.c});
   final AppController c;
@@ -150,9 +151,30 @@ class _ShellState extends State<Shell> {
     widget.c.readNotice(n);
     final s = widget.c.s;
     if (s.me.setupDone && s.me.loggedIn) {
-      // 少し待ってからお客さまアプリで詳細を開く
-      Future<void>.delayed(const Duration(milliseconds: 50), () => widget.c.openDeal.value = n.dealId);
+      Future<void>.delayed(const Duration(milliseconds: 50), () => widget.c.openDeal.value = n.kind == 'geo' ? 'store:${n.storeId}' : n.dealId);
     }
+  }
+
+  void _popAll(int i) {
+    final nav = keys[i].currentState;
+    if (nav != null) nav.popUntil((r) => r.isFirst);
+  }
+
+  void _scenario() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .86,
+        minChildSize: .4,
+        maxChildSize: .96,
+        builder: (context, sc) => ScenarioPanel(c: widget.c, controller: sc),
+      ),
+    );
   }
 
   Widget _phone(Widget child) {
@@ -160,14 +182,15 @@ class _ShellState extends State<Shell> {
       if (cs.maxWidth < 600) return child;
       return Center(
         child: Container(
-          width: 430,
-          margin: const EdgeInsets.symmetric(vertical: 12),
+          width: 410,
+          margin: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Theme.of(context).dividerColor, width: 2),
+            color: const Color(0xFF0D1110),
+            borderRadius: BorderRadius.circular(48),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 40, offset: const Offset(0, 18))],
           ),
-          clipBehavior: Clip.antiAlias,
-          child: child,
+          child: ClipRRect(borderRadius: BorderRadius.circular(38), child: child),
         ),
       );
     });
@@ -184,7 +207,6 @@ class _ShellState extends State<Shell> {
         _phone(CustomerApp(c: c, navKey: keys[0])),
         _phone(StaffApp(c: c, navKey: keys[1])),
         HqApp(c: c),
-        ScenarioPanel(c: c),
       ]);
     }
     return PopScope(
@@ -198,23 +220,26 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         body: Stack(children: [
-          SafeArea(
-            bottom: false,
-            child: Column(children: [
-              if (Env.isMock) _MockBar(c: c),
-              if (Env.isMock) _ModeTabs(index: view, unread: c, onChanged: (i) => setState(() => view = i)),
-              Expanded(child: body),
-            ]),
-          ),
+          Column(children: [
+            if (Env.isMock)
+              _MockBar(
+                c: c,
+                view: view,
+                onView: (i) => setState(() => view = i),
+                onUser: (i) => _popAll(i),
+                onScenario: _scenario,
+              ),
+            Expanded(child: Env.isMock ? MediaQuery.removePadding(context: context, removeTop: true, child: body) : body),
+          ]),
           AnimatedPositioned(
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeOutBack,
             left: 10,
             right: 10,
-            top: banner == null ? -200 : MediaQuery.of(context).padding.top + 6,
+            top: banner == null ? -220 : MediaQuery.of(context).padding.top + 52,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
+                constraints: const BoxConstraints(maxWidth: 420),
                 child: banner == null
                     ? const SizedBox.shrink()
                     : Dismissible(
@@ -237,27 +262,29 @@ class _Banner extends StatelessWidget {
   final Notice n;
   @override
   Widget build(BuildContext context) {
+    final dark = isDark(context);
     return Material(
       color: Colors.transparent,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 11, 14, 12),
         decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.dark ? const Color(0xF22A2F2D) : const Color(0xF7FFFFFF),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 24, offset: const Offset(0, 8))],
+          color: dark ? const Color(0xF2262C2A) : const Color(0xF7FFFFFF),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 30, offset: const Offset(0, 10))],
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const AppLogo(size: 38),
-          const SizedBox(width: 10),
+          const AppLogo(size: 40),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const Text(kAppName, style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w700)),
+                Text(kAppName.toUpperCase(), style: TextStyle(fontSize: 11.5, color: mutedColor(context), fontWeight: FontWeight.w800, letterSpacing: .5)),
                 const Spacer(),
-                Text(hm(n.at), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                Text('今', style: TextStyle(fontSize: 11.5, color: mutedColor(context))),
               ]),
-              Text(n.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-              Text(n.body, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 1),
+              Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+              Text(n.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.4)),
             ]),
           ),
         ]),
@@ -266,70 +293,159 @@ class _Banner extends StatelessWidget {
   }
 }
 
+/// モック専用の1行（本番ビルドには含まれない）
 class _MockBar extends StatelessWidget {
-  const _MockBar({required this.c});
+  const _MockBar({required this.c, required this.view, required this.onView, required this.onUser, required this.onScenario});
   final AppController c;
+  final int view;
+  final ValueChanged<int> onView;
+  final ValueChanged<int> onUser;
+  final VoidCallback onScenario;
+
+  static const apps = [('お客さま', Icons.smartphone_rounded, 'お客さまアプリ'), ('店員', Icons.qr_code_scanner_rounded, '店員アプリ'), ('本部', Icons.space_dashboard_rounded, '本部Web')];
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: c,
-      builder: (context, _) => Container(
-        width: double.infinity,
-        color: kInk,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(color: kGreen, borderRadius: BorderRadius.circular(6)),
-            child: const Text('モック版', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+      builder: (context, _) {
+        final s = c.s;
+        String user;
+        if (view == 0) {
+          user = memberById(s, s.meId).name;
+        } else if (view == 1) {
+          user = s.staffId.isEmpty ? '未ログイン' : (kStaff[s.staffId] ?? '');
+        } else {
+          user = s.hqLogged ? '本部 管理者' : '未ログイン';
+        }
+        return Container(
+          color: kInk,
+          padding: EdgeInsets.fromLTRB(8, MediaQuery.of(context).padding.top + 5, 4, 5),
+          child: SizedBox(
+            height: 34,
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(color: kTag, borderRadius: BorderRadius.circular(6)),
+                child: const Text('モック', style: TextStyle(color: kInk, fontWeight: FontWeight.w900, fontSize: 11)),
+              ),
+              const SizedBox(width: 6),
+              // アプリ切替
+              PopupMenuButton<int>(
+                tooltip: 'アプリを切り替える',
+                position: PopupMenuPosition.under,
+                onSelected: onView,
+                itemBuilder: (_) => [
+                  for (var i = 0; i < apps.length; i++)
+                    CheckedPopupMenuItem(value: i, checked: view == i, child: Row(children: [Icon(apps[i].$2, size: 18), const SizedBox(width: 8), Text(apps[i].$3)])),
+                ],
+                child: _BarChip(icon: apps[view].$2, label: apps[view].$1),
+              ),
+              const SizedBox(width: 6),
+              // ユーザー切替
+              Flexible(
+                child: PopupMenuButton<String>(
+                  tooltip: 'ユーザーを切り替える',
+                  position: PopupMenuPosition.under,
+                  onSelected: (v) {
+                    onUser(view);
+                    if (view == 0) {
+                      c.switchPersona(v);
+                    } else if (view == 1) {
+                      if (v == '-') {
+                        c.staffLogout();
+                      } else {
+                        c.switchStaff(v);
+                      }
+                    } else {
+                      c.switchHq(v == 'hq');
+                    }
+                  },
+                  itemBuilder: (_) {
+                    if (view == 0) {
+                      return [
+                        for (final pid in kPersonas)
+                          CheckedPopupMenuItem(
+                            value: pid,
+                            checked: s.meId == pid,
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text(memberById(s, pid).name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Text(kPersonaNote[pid] ?? '', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                            ]),
+                          ),
+                      ];
+                    }
+                    if (view == 1) {
+                      return [
+                        for (final e in kStaff.entries) CheckedPopupMenuItem(value: e.key, checked: s.staffId == e.key, child: Text('${e.key}  ${e.value}')),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(value: '-', child: Text('ログアウト（ログイン画面へ）')),
+                      ];
+                    }
+                    return [
+                      CheckedPopupMenuItem(value: 'hq', checked: s.hqLogged, child: const Text('本部 管理者（hq@demo.jp）')),
+                      const PopupMenuItem(value: '-', child: Text('ログアウト（ログイン画面へ）')),
+                    ];
+                  },
+                  child: _BarChip(icon: Icons.person_rounded, label: user, flexible: true),
+                ),
+              ),
+              const Spacer(),
+              // 模擬時刻（タップで速さ・時刻送り）
+              PopupMenuButton<String>(
+                tooltip: '模擬時刻',
+                position: PopupMenuPosition.under,
+                onSelected: (v) {
+                  if (v.startsWith('x')) {
+                    c.setSpeed(double.parse(v.substring(1)));
+                  } else {
+                    c.advance(int.parse(v));
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (final v in [1, 10, 60]) CheckedPopupMenuItem(value: 'x$v', checked: s.speed == v, child: Text(v == 1 ? '等速' : '$v倍速')),
+                  const PopupMenuDivider(),
+                  for (final m in [10, 30, 60]) PopupMenuItem(value: '$m', child: Text(m == 60 ? '＋1時間' : '＋$m分')),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(hms(s.now), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.1, fontFeatures: [FontFeature.tabularFigures()])),
+                    Text(s.speed > 1 ? '×${s.speed.round()}' : '模擬時刻', style: const TextStyle(color: Colors.white54, fontSize: 9.5, height: 1.1)),
+                  ]),
+                ),
+              ),
+              IconButton(
+                tooltip: 'シナリオ操作',
+                visualDensity: VisualDensity.compact,
+                onPressed: onScenario,
+                icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 22),
+              ),
+            ]),
           ),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('架空データのみ・実際の通知/位置情報は使いません', style: TextStyle(color: Colors.white70, fontSize: 11), overflow: TextOverflow.ellipsis)),
-          Text('${hms(c.s.now)}${c.s.speed > 1 ? ' ×${c.s.speed.round()}' : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-        ]),
-      ),
+        );
+      },
     );
   }
 }
 
-class _ModeTabs extends StatelessWidget {
-  const _ModeTabs({required this.index, required this.onChanged, required this.unread});
-  final int index;
-  final ValueChanged<int> onChanged;
-  final AppController unread;
+class _BarChip extends StatelessWidget {
+  const _BarChip({required this.icon, required this.label, this.flexible = false});
+  final IconData icon;
+  final String label;
+  final bool flexible;
   @override
   Widget build(BuildContext context) {
-    const labels = [('お客さま', Icons.smartphone), ('店員', Icons.qr_code_scanner), ('本部', Icons.dashboard), ('操作', Icons.tune)];
+    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5));
     return Container(
-      color: Theme.of(context).colorScheme.surface,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      child: Row(children: [
-        for (var i = 0; i < labels.length; i++)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Material(
-                color: index == i ? kInk : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => onChanged(i),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(labels[i].$2, size: 16, color: index == i ? Colors.white : Colors.grey),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(labels[i].$1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: index == i ? Colors.white : Colors.grey)),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
+      height: 30,
+      padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .1), borderRadius: BorderRadius.circular(9)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15, color: Colors.white70),
+        const SizedBox(width: 4),
+        flexible ? Flexible(child: text) : text,
+        const Icon(Icons.expand_more_rounded, size: 16, color: Colors.white54),
       ]),
     );
   }

@@ -18,3 +18,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # tool/fetch_fonts.sh で取得・生成する（ビルド時に自動実行）
+  fonts:
+    - family: ZenMaru
+      fonts:
+        - asset: assets/fonts/ZenMaruGothic-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ZenMaruGothic-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/ZenMaruGothic-Black.ttf
+          weight: 900

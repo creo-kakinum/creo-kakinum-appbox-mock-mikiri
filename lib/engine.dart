@@ -11,7 +11,11 @@ const int kStoreDoor = 80; // 入店とみなす距離（m）
 
 Store storeById(AppState s, String id) => s.stores.firstWhere((e) => e.id == id, orElse: () => s.stores.first);
 Member memberById(AppState s, String id) => s.members.firstWhere((e) => e.id == id, orElse: () => s.members.first);
-Member me(AppState s) => memberById(s, kMeId);
+Member me(AppState s) => memberById(s, s.meId);
+bool isPersona(String id) => kPersonas.contains(id);
+
+/// 表示中の会員宛てのお知らせ
+List<Notice> myNotices(AppState s) => s.notices.where((n) => n.memberId == s.meId).toList();
 Deal? dealById(AppState s, String id) {
   for (final d in s.deals) {
     if (d.id == id) return d;
@@ -188,7 +192,7 @@ String autoMessage(AppState s, Deal d) {
 
 /// 位置情報が新しいか（本部の「位置情報の有効期限」以内）
 bool locFresh(AppState s, Member m) {
-  if (m.id == kMeId) return s.now - m.locAt <= s.rules.locTtl * 60000;
+  if (isPersona(m.id)) return s.now - m.locAt <= s.rules.locTtl * 60000;
   return m.locAge <= s.rules.locTtl;
 }
 
@@ -318,9 +322,10 @@ Notice? sendTo(AppState s, Deal d, List<String> ids, {bool again = false, String
     final m = memberById(s, id);
     countRecv(s, m);
     if (!d.sentTo.contains(id)) d.sentTo.add(id);
-    if (id == kMeId) {
+    if (isPersona(id)) {
       final k = kind.isNotEmpty ? kind : (again ? 'again' : 'deal');
-      mine = Notice(
+      final n = Notice(
+        memberId: id,
         id: newId(s, 'N'),
         dealId: d.id,
         storeId: d.storeId,
@@ -331,7 +336,8 @@ Notice? sendTo(AppState s, Deal d, List<String> ids, {bool again = false, String
         body: d.message,
         at: s.now,
       );
-      s.notices.insert(0, mine);
+      s.notices.insert(0, n);
+      if (id == s.meId) mine = n;
     } else if (!d.reactions.any((r) => r.memberId == id)) {
       d.reactions.add(scheduleReaction(s, d, m));
     }
@@ -396,11 +402,15 @@ Notice? markSoldOut(AppState s, Deal d, String who) {
   }
   d.avoided += stopped;
   s.logs.insert(0, LogEntry(s.now, st.name, '${d.title} が完売（$who）→ 向かっていた$stopped人に完売を通知'));
-  if (s.me.heading.contains(d.id) && !s.me.visited.contains(d.id)) {
+  Notice? mine;
+  for (final pid in kPersonas) {
+    final app = s.mes[pid];
+    if (app == null || !app.heading.contains(d.id) || app.visited.contains(d.id)) continue;
     d.avoided++;
-    s.me.heading.remove(d.id);
+    app.heading.remove(d.id);
     final others = s.deals.where((x) => x.storeId == d.storeId && x.live && x.id != d.id).toList();
     final n = Notice(
+      memberId: pid,
       id: newId(s, 'N'),
       dealId: others.isEmpty ? d.id : others.first.id,
       storeId: d.storeId,
@@ -412,9 +422,9 @@ Notice? markSoldOut(AppState s, Deal d, String who) {
       at: s.now,
     );
     s.notices.insert(0, n);
-    return n;
+    if (pid == s.meId) mine = n;
   }
-  return null;
+  return mine;
 }
 
 /// キープ（15分の取り置き）。できなければ理由を返す
@@ -581,7 +591,7 @@ List<Notice> geoCheck(AppState s) {
     // 入店（来店の計測）
     if (atDoor && !s.me.geoInside.contains(doorKey)) {
       s.me.geoInside.add(doorKey);
-      for (final deal in s.deals.where((x) => x.storeId == st.id && x.sentTo.contains(kMeId))) {
+      for (final deal in s.deals.where((x) => x.storeId == st.id && x.sentTo.contains(s.meId))) {
         if (!s.me.visited.contains(deal.id) && (deal.live || deal.status == 'soldout')) {
           s.me.visited.add(deal.id);
           deal.visited++;
@@ -596,7 +606,7 @@ List<Notice> geoCheck(AppState s) {
       s.me.geoInside.add(areaKey);
       if (!s.rules.geoEntry || !m.notif || !st.listed) continue;
       final cand = s.deals
-          .where((x) => x.storeId == st.id && x.live && !x.sentTo.contains(kMeId) && x.toNear && m.cats.contains(x.cat))
+          .where((x) => x.storeId == st.id && x.live && !x.sentTo.contains(s.meId) && x.toNear && m.cats.contains(x.cat))
           .toList();
       if (cand.isEmpty) continue;
       if (!inWindow(minOfDay(s.now), s.rules.sendFrom, s.rules.sendTo)) continue;
@@ -604,10 +614,11 @@ List<Notice> geoCheck(AppState s) {
       if (recvToday(s, m) >= s.rules.memberDailyCap) continue;
       countRecv(s, m);
       for (final x in cand) {
-        x.sentTo.add(kMeId);
+        x.sentTo.add(s.meId);
       }
       final first = cand.first;
       final n = Notice(
+        memberId: s.meId,
         id: newId(s, 'N'),
         dealId: first.id,
         storeId: st.id,

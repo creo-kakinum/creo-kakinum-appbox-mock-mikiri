@@ -8,3 +8,7 @@ build/
 android/local.properties
 android/.gradle/
 ios/Pods/
+
+# フォントの元ファイル（tool/fetch_fonts.sh が取得）
+.fonts_src/
+assets/fonts/

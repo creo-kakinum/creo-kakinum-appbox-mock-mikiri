@@ -39,36 +39,37 @@ class _StaffLoginState extends State<_StaffLogin> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: kInk,
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
-          const SizedBox(height: 30),
-          Row(children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(color: kInk, borderRadius: BorderRadius.circular(14)),
-              child: const Icon(Icons.qr_code_scanner, color: Colors.white),
+          const SizedBox(height: 40),
+          Center(
+            child: Container(
+              width: 78,
+              height: 78,
+              decoration: BoxDecoration(color: kTag, borderRadius: BorderRadius.circular(22)),
+              child: const Icon(Icons.qr_code_scanner_rounded, color: kInk, size: 40),
             ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('値下げ登録', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-                Text('$kBrand 店舗スタッフ用', style: TextStyle(color: Colors.grey)),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 28),
-          TextField(controller: id, decoration: const InputDecoration(labelText: '従業員番号')),
-          const SizedBox(height: 12),
-          TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'PIN（4桁）')),
-          if (err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err!, style: const TextStyle(color: kRed, fontWeight: FontWeight.w700))),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () => setState(() => err = widget.c.staffLogin(id.text, pin.text)),
-            child: const Text('ログイン'),
           ),
-          const SizedBox(height: 16),
-          const Text('模擬アカウント：S101（駅前店）・S201（中央通り店）・S301（北口店）／PIN 1234', style: TextStyle(fontSize: 12, color: Colors.grey), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          const Text('値下げ登録', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white)),
+          const Text('$kBrand 店舗スタッフ用', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 30),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: cardColor(context), borderRadius: BorderRadius.circular(24)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(controller: id, decoration: const InputDecoration(labelText: '従業員番号', prefixIcon: Icon(Icons.badge_rounded))),
+              const SizedBox(height: 12),
+              TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'PIN（4桁）', prefixIcon: Icon(Icons.pin_rounded))),
+              if (err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err!, style: const TextStyle(color: kRed, fontWeight: FontWeight.w800))),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => setState(() => err = widget.c.staffLogin(id.text, pin.text)),
+                child: const Text('ログイン'),
+              ),
+            ]),
+          ),
         ]),
       ),
     );
@@ -91,29 +92,57 @@ class StaffHome extends StatelessWidget {
         final closed = mine.where((d) => !(d.status == 'active' || d.status == 'scheduled')).toList();
         final e = effectOf(mine);
         return Scaffold(
-          appBar: AppBar(
-            title: PopupMenuButton<String>(
-              tooltip: '店舗を切り替える',
-              onSelected: c.staffSwitchStore,
-              itemBuilder: (_) => [for (final x in s.stores) PopupMenuItem(value: x.id, child: Text(x.name))],
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: Text(st.name.replaceFirst('$kBrand ', ''), overflow: TextOverflow.ellipsis)),
-                const Icon(Icons.arrow_drop_down),
+          body: ListView(padding: EdgeInsets.zero, children: [
+            // 店舗のヘッダー
+            Container(
+              color: kInk,
+              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + 12, 8, 22),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: kTag, borderRadius: BorderRadius.circular(6)),
+                    child: const Text('値下げ登録', style: TextStyle(color: kInk, fontWeight: FontWeight.w900, fontSize: 11)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(c.staffName, style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700))),
+                  IconButton(onPressed: c.staffLogout, icon: const Icon(Icons.logout_rounded, color: Colors.white70), tooltip: 'ログアウト'),
+                ]),
+                PopupMenuButton<String>(
+                  tooltip: '店舗を切り替える',
+                  position: PopupMenuPosition.under,
+                  onSelected: c.staffSwitchStore,
+                  itemBuilder: (_) => [for (final x in s.stores) CheckedPopupMenuItem(value: x.id, checked: x.id == st.id, child: Text(x.name))],
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(child: Text(st.name.replaceFirst('$kBrand ', ''), overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900))),
+                    const Icon(Icons.expand_more_rounded, color: Colors.white70),
+                  ]),
+                ),
+                const SizedBox(height: 4),
+                Text('${dateLabel(s.now)} ${hm(s.now)}・営業 ${minLabel(st.openMin)}〜${minLabel(st.closeMin)}', style: const TextStyle(color: Colors.white60, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  const Text('本日の配信', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 8),
+                  for (var i = 0; i < s.rules.storeDailyCap; i++)
+                    Container(
+                      width: 16,
+                      height: 6,
+                      margin: const EdgeInsets.only(right: 3),
+                      decoration: BoxDecoration(color: i < storeSentToday(s, st.id) ? kTag : Colors.white24, borderRadius: BorderRadius.circular(9)),
+                    ),
+                  const SizedBox(width: 4),
+                  Text('${storeSentToday(s, st.id)} / ${s.rules.storeDailyCap}回', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                ]),
               ]),
             ),
-            actions: [
-              Center(child: Text(c.staffName, style: const TextStyle(fontSize: 12, color: Colors.grey))),
-              IconButton(onPressed: c.staffLogout, icon: const Icon(Icons.logout), tooltip: 'ログアウト'),
-            ],
-          ),
-          body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-            Text('${dateLabel(s.now)} ${hm(s.now)}・営業 ${minLabel(st.openMin)}〜${minLabel(st.closeMin)}・本日の配信 ${storeSentToday(s, st.id)} / ${s.rules.storeDailyCap}回',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(
                 child: _BigButton(
-                  icon: Icons.qr_code_scanner,
+                  icon: Icons.qr_code_scanner_rounded,
                   title: '見切り品を登録',
                   sub: 'バーコードを読んで値下げ',
                   color: kRed,
@@ -123,7 +152,7 @@ class StaffHome extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _BigButton(
-                  icon: Icons.bolt,
+                  icon: Icons.bolt_rounded,
                   title: 'タイムセール',
                   sub: 'カテゴリ全品・予約も可',
                   color: kBlue,
@@ -138,7 +167,7 @@ class StaffHome extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               crossAxisSpacing: 8,
               mainAxisSpacing: 8,
-              childAspectRatio: .95,
+              childAspectRatio: .9,
               children: [
                 Metric('配信', '${e.sent}人'),
                 Metric('開封', '${e.opened}人', sub: '${(e.openRate * 100).round()}%'),
@@ -146,17 +175,15 @@ class StaffHome extends StatelessWidget {
                 Metric('販売', '${e.sold}点', sub: yen(e.recovered)),
               ],
             ),
-            SectionTitle('掲載中・予約中', trailing: Text('${open.length}件', style: const TextStyle(color: Colors.grey))),
-            if (open.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 18),
-                child: Text('掲載中の値下げはありません。\n売場の見切り品を登録すると、近くの会員にすぐ届きます。', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, height: 1.6)),
-              ),
+            SectionTitle('掲載中・予約中', trailing: Text('${open.length}件', style: TextStyle(color: mutedColor(context), fontWeight: FontWeight.w800))),
+            if (open.isEmpty) const Empty(icon: Icons.sell_outlined, text: '掲載中の値下げはありません。\n売場の見切り品を登録すると、近くの会員にすぐ届きます。'),
             for (final d in open) _StaffDealTile(c: c, d: d),
             if (closed.isNotEmpty) ...[
               const SectionTitle('終了・完売'),
               for (final d in closed) _StaffDealTile(c: c, d: d),
             ],
+              ]),
+            ),
           ]),
         );
       },
@@ -173,19 +200,30 @@ class _BigButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: Colors.white, size: 30),
-            const SizedBox(height: 18),
-            Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17)),
-            Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: color.withValues(alpha: .35), blurRadius: 18, offset: const Offset(0, 8))]),
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(children: [
+            Positioned(right: -18, bottom: -22, child: Icon(icon, size: 110, color: Colors.white.withValues(alpha: .12))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .2), borderRadius: BorderRadius.circular(13)),
+                  child: Icon(icon, color: Colors.white, size: 26),
+                ),
+                const SizedBox(height: 28),
+                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17)),
+                Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ]),
+            ),
           ]),
         ),
       ),
@@ -200,25 +238,44 @@ class _StaffDealTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = c.s;
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-        leading: CatThumb(cat: d.cat, photo: d.photo, size: 48),
-        title: Text(dealHeadline(d), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-        subtitle: Text(
-          d.status == 'scheduled'
-              ? '${hm(d.startAt)}開始予定・開始時に自動配信'
-              : '${d.isMikiri ? '残り${d.left}/${d.qty}点・' : ''}配信${d.sentTo.length}人・来店${d.visited}人・${d.status == 'active' ? leftLabel(s, d) : statusLabel(d)}',
-          style: const TextStyle(fontSize: 12.5),
+    final live = d.status == 'active';
+    return TagCard(
+      dim: !live && d.status != 'scheduled',
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffDealPage(c: c, id: d.id))),
+      child: Row(children: [
+        SizedBox(
+          width: 58,
+          height: 58,
+          child: Stack(clipBehavior: Clip.none, children: [
+            CatThumb(cat: d.cat, photo: d.photo, size: 58, radius: 14),
+            if (d.isMikiri && live) Positioned(right: -8, top: -8, child: Sticker(percent: d.percent, size: 32, angle: .15)),
+          ]),
         ),
-        trailing: Pill(statusLabel(d), color: statusColor(d)),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffDealPage(c: c, id: d.id))),
-      ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(d.isMikiri ? d.title : dealHeadline(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5)),
+            const SizedBox(height: 3),
+            Text(
+              d.status == 'scheduled'
+                  ? '${hm(d.startAt)}開始・開始時に自動配信'
+                  : '配信${d.sentTo.length}人・来店${d.visited}人${d.keeps.isNotEmpty ? '・キープ${d.keeps.length}' : ''}',
+              style: TextStyle(fontSize: 12, color: mutedColor(context), fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 5),
+            Row(children: [
+              if (d.isMikiri && d.status != 'scheduled') ...[StockDots(left: d.left, qty: d.qty, size: 6), Text('残り${d.left}', style: const TextStyle(fontSize: 11, color: kRed, fontWeight: FontWeight.w900))],
+              const Spacer(),
+              if (live) TimeChip(text: leftLabel(s, d).replaceFirst('あと', ''), urgent: d.endAt - s.now < 30 * 60000) else Pill(statusLabel(d), color: statusColor(d)),
+            ]),
+          ]),
+        ),
+      ]),
     );
   }
 }
 
-/// 手順の表示
+/// 手順の表示（番号付き）
 class _Steps extends StatelessWidget {
   const _Steps({required this.labels, required this.index});
   final List<String> labels;
@@ -227,17 +284,18 @@ class _Steps extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(children: [
       for (var i = 0; i < labels.length; i++) ...[
-        Expanded(
-          child: Column(children: [
-            Container(
-              height: 4,
-              decoration: BoxDecoration(color: i <= index ? kRed : Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 4),
-            Text(labels[i], style: TextStyle(fontSize: 11.5, fontWeight: i == index ? FontWeight.w900 : FontWeight.w500, color: i <= index ? null : Colors.grey)),
-          ]),
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(color: i < index ? kGreen : (i == index ? kRed : softColor(context)), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: i < index
+              ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+              : Text('${i + 1}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: i == index ? Colors.white : mutedColor(context))),
         ),
-        if (i < labels.length - 1) const SizedBox(width: 6),
+        const SizedBox(width: 5),
+        Text(labels[i], style: TextStyle(fontSize: 12.5, fontWeight: i == index ? FontWeight.w900 : FontWeight.w700, color: i <= index ? null : mutedColor(context))),
+        if (i < labels.length - 1) Expanded(child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 6), color: i < index ? kGreen : lineColor(context))),
       ],
     ]);
   }
@@ -439,43 +497,69 @@ class _RegisterMikiriPageState extends State<RegisterMikiriPage> {
     final s = widget.c.s;
     final st = storeById(s, s.staffStore);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      Card(
-        child: ListTile(
-          leading: CatThumb(cat: p!.cat, photo: photo, size: 48),
-          title: Text(p!.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('通常 ${yen(price)}・JAN ${p!.jan}'),
-          trailing: TextButton(onPressed: () => setState(() => step = 0), child: const Text('変更')),
-        ),
-      ),
-      const SectionTitle('値引き'),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final v in [10, 20, 30, 40, 50])
-          ChoiceChip(
-            label: Text(v == 50 ? '半額' : '$v%引き'),
-            selected: yenOff == 0 && percent == v,
-            onSelected: (_) => setState(() {
-              percent = v;
-              yenOff = 0;
-            }),
-          ),
-        for (final v in [50, 100])
-          ChoiceChip(
-            label: Text('$v円引き'),
-            selected: yenOff == v,
-            onSelected: (_) => setState(() => yenOff = v),
-          ),
-      ]),
-      const SizedBox(height: 12),
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: kRed.withValues(alpha: .08), borderRadius: BorderRadius.circular(14)),
+      Panel(
+        padding: const EdgeInsets.all(12),
         child: Row(children: [
-          Text(yen(price), style: const TextStyle(decoration: TextDecoration.lineThrough, color: Colors.grey)),
-          const Icon(Icons.arrow_forward, size: 16, color: Colors.grey),
-          const SizedBox(width: 6),
-          Text(yen(sale), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: kRed)),
-          const Spacer(),
-          OffBadge(percent: pct),
+          CatThumb(cat: p!.cat, photo: photo, size: 56, radius: 14),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p!.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+              Text('通常 ${yen(price)}・JAN ${p!.jan}', style: TextStyle(fontSize: 12, color: mutedColor(context))),
+            ]),
+          ),
+          TextButton(onPressed: () => setState(() => step = 0), child: const Text('変更')),
+        ]),
+      ),
+      const SectionTitle('値引きシールを選ぶ'),
+      GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        children: [
+          for (final v in [10, 20, 30, 40, 50])
+            _StickerChoice(
+              on: yenOff == 0 && percent == v,
+              onTap: () => setState(() {
+                percent = v;
+                yenOff = 0;
+              }),
+              child: Sticker(percent: v, size: 54, angle: 0),
+            ),
+          for (final v in [50, 100])
+            _StickerChoice(
+              on: yenOff == v,
+              onTap: () => setState(() => yenOff = v),
+              child: Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(color: kTag, shape: BoxShape.circle, border: Border.all(color: kRed, width: 2.4)),
+                alignment: Alignment.center,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('$v円', style: const TextStyle(color: kRed, fontWeight: FontWeight.w900, fontSize: 15, height: 1)),
+                  const Text('引き', style: TextStyle(color: kRed, fontWeight: FontWeight.w900, fontSize: 9.5)),
+                ]),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        decoration: BoxDecoration(color: cardColor(context), borderRadius: BorderRadius.circular(18), boxShadow: softShadow(context)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('通常 ${yen(price)}', style: TextStyle(decoration: TextDecoration.lineThrough, color: mutedColor(context), fontWeight: FontWeight.w700)),
+              Text.rich(TextSpan(children: [
+                TextSpan(text: yen(sale).replaceAll('円', ''), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: kRed, height: 1.1)),
+                const TextSpan(text: '円', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: kRed)),
+              ])),
+            ]),
+          ),
+          Sticker(percent: pct, size: 64),
         ]),
       ),
       const SectionTitle('数量'),
@@ -1369,6 +1453,31 @@ class _SmartPanel extends StatelessWidget {
               row(Icons.schedule, kRed, '自動値下げ：${hm(d.autoAt)}に${d.autoPercent}%引き', d.autoDone ? '実施済み' : '売れ残っていれば自動で値下げし、再配信します'),
             row(Icons.directions_walk, kGreen, '無駄足の防止：${d.avoided}人', '完売時、向かっていたお客さまに完売を知らせて来店を取りやめてもらった人数'),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+
+class _StickerChoice extends StatelessWidget {
+  const _StickerChoice({required this.on, required this.onTap, required this.child});
+  final bool on;
+  final VoidCallback onTap;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: on ? kRed.withValues(alpha: .08) : cardColor(context),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: on ? kRed : lineColor(context), width: on ? 2.5 : 1)),
+          alignment: Alignment.center,
+          child: AnimatedScale(scale: on ? 1.08 : .92, duration: const Duration(milliseconds: 180), child: child),
         ),
       ),
     );

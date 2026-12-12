@@ -433,8 +433,11 @@ class Member {
 
 /// お客さまアプリに届いたお知らせ（プッシュ通知の履歴）
 class Notice {
-  Notice({required this.id, required this.dealId, required this.storeId, required this.kind, required this.title, required this.body, required this.at});
+  Notice({required this.id, required this.dealId, required this.storeId, required this.kind, required this.title, required this.body, required this.at, this.memberId = 'M001'});
   final String id;
+
+  /// 受け取った会員
+  final String memberId;
   final String dealId;
   final String storeId;
 
@@ -445,7 +448,7 @@ class Notice {
   final int at;
   bool read = false;
 
-  Map<String, dynamic> toJson() => {'id': id, 'dealId': dealId, 'storeId': storeId, 'kind': kind, 'title': title, 'body': body, 'at': at, 'read': read};
+  Map<String, dynamic> toJson() => {'id': id, 'dealId': dealId, 'storeId': storeId, 'kind': kind, 'title': title, 'body': body, 'at': at, 'read': read, 'memberId': memberId};
   factory Notice.fromJson(Map<String, dynamic> j) {
     final n = Notice(
       id: j['id'] as String,
@@ -455,6 +458,7 @@ class Notice {
       title: j['title'] as String,
       body: j['body'] as String,
       at: j['at'] as int,
+      memberId: j['memberId'] as String? ?? 'M001',
     );
     n.read = j['read'] as bool;
     return n;
@@ -581,7 +585,7 @@ class AppState {
     required this.members,
     required this.deals,
   });
-  static const int version = 2;
+  static const int version = 3;
   int now;
   double speed = 1;
   bool reactionsOn = true;
@@ -591,7 +595,12 @@ class AppState {
   List<Notice> notices = [];
   List<LogEntry> logs = [];
   Rules rules = Rules();
-  MyApp me = MyApp();
+  /// お客さまアプリを操作している会員（モックのユーザー切替で変わる）
+  String meId = 'M001';
+
+  /// 会員ごとのお客さまアプリの状態
+  Map<String, MyApp> mes = {};
+  MyApp get me => mes.putIfAbsent(meId, MyApp.new);
 
   /// 店舗ごと・日ごとの配信回数（キー：店舗ID|yyyymmdd）
   Map<String, int> storeSent = {};
@@ -611,7 +620,8 @@ class AppState {
         'notices': notices.map((e) => e.toJson()).toList(),
         'logs': logs.map((e) => e.toJson()).toList(),
         'rules': rules.toJson(),
-        'me': me.toJson(),
+        'meId': meId,
+        'mes': mes.map((k, v) => MapEntry(k, v.toJson())),
         'storeSent': storeSent,
         'staffId': staffId,
         'staffStore': staffStore,
@@ -631,7 +641,8 @@ class AppState {
     s.notices = (j['notices'] as List).map((e) => Notice.fromJson(e as Map<String, dynamic>)).toList();
     s.logs = (j['logs'] as List).map((e) => LogEntry.fromJson(e as Map<String, dynamic>)).toList();
     s.rules = Rules.fromJson(j['rules'] as Map<String, dynamic>);
-    s.me = MyApp.fromJson(j['me'] as Map<String, dynamic>);
+    s.meId = j['meId'] as String? ?? 'M001';
+    s.mes = (j['mes'] as Map? ?? {}).map((k, v) => MapEntry(k as String, MyApp.fromJson(v as Map<String, dynamic>)));
     s.storeSent = (j['storeSent'] as Map).map((k, v) => MapEntry(k as String, v as int));
     s.staffId = j['staffId'] as String? ?? '';
     s.staffStore = j['staffStore'] as String? ?? '';

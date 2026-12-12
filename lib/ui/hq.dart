@@ -29,19 +29,30 @@ class _HqAppState extends State<HqApp> {
         if (!c.s.hqLogged) {
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 440),
               child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-                const Text('$kBrand 本部', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-                const Text('値下げ通知 管理画面', style: TextStyle(color: Colors.grey)),
-                const SizedBox(height: 20),
-                TextField(controller: id, decoration: const InputDecoration(labelText: 'メールアドレス')),
-                const SizedBox(height: 12),
-                TextField(controller: pw, obscureText: true, decoration: const InputDecoration(labelText: 'パスワード')),
-                if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: kRed))),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: () => setState(() => err = c.hqLogin(id.text, pw.text)), child: const Text('ログイン')),
-                const SizedBox(height: 8),
-                const Text('模擬アカウントは入力済みです', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Panel(
+                  padding: const EdgeInsets.all(26),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Row(children: [
+                      AppLogo(size: 42),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('$kBrand 本部', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                          Text('値下げ通知 管理画面', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    ]),
+                    const SizedBox(height: 22),
+                    TextField(controller: id, decoration: const InputDecoration(labelText: 'メールアドレス', prefixIcon: Icon(Icons.mail_rounded))),
+                    const SizedBox(height: 12),
+                    TextField(controller: pw, obscureText: true, decoration: const InputDecoration(labelText: 'パスワード', prefixIcon: Icon(Icons.lock_rounded))),
+                    if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: kRed, fontWeight: FontWeight.w800))),
+                    const SizedBox(height: 18),
+                    FilledButton(onPressed: () => setState(() => err = c.hqLogin(id.text, pw.text)), child: const Text('ログイン')),
+                  ]),
+                ),
               ]),
             ),
           );
@@ -67,25 +78,44 @@ class _HqAppState extends State<HqApp> {
           default:
             body = _Logs(c: c);
         }
+        const icons = [Icons.insights_rounded, Icons.send_rounded, Icons.groups_rounded, Icons.storefront_rounded, Icons.rule_rounded, Icons.receipt_long_rounded];
         return Column(children: [
           Container(
-            color: Theme.of(context).colorScheme.surface,
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-            child: Row(children: [
-              const Icon(Icons.dashboard_customize, color: kGreen),
-              const SizedBox(width: 8),
-              const Expanded(child: Text('本部 管理画面', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
-              TextButton.icon(onPressed: c.hqLogout, icon: const Icon(Icons.logout, size: 18), label: const Text('ログアウト')),
-            ]),
-          ),
-          SizedBox(
-            height: 48,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), children: [
-              for (var i = 0; i < tabs.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(label: Text(tabs[i]), selected: tab == i, onSelected: (_) => setState(() => tab = i)),
+            color: kInk,
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const AppLogo(size: 30),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('$kBrand 本部・値下げ通知', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Colors.white)),
                 ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                  onPressed: c.hqLogout,
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: const Text('ログアウト'),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 44,
+                child: ListView(scrollDirection: Axis.horizontal, children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    InkWell(
+                      onTap: () => setState(() => tab = i),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tab == i ? kTag : Colors.transparent, width: 3))),
+                        child: Row(children: [
+                          Icon(icons[i], size: 17, color: tab == i ? Colors.white : Colors.white54),
+                          const SizedBox(width: 5),
+                          Text(tabs[i], style: TextStyle(color: tab == i ? Colors.white : Colors.white60, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                        ]),
+                      ),
+                    ),
+                ]),
+              ),
             ]),
           ),
           Expanded(
@@ -120,10 +150,10 @@ class _Dashboard extends StatelessWidget {
         mainAxisSpacing: 8,
         childAspectRatio: wide ? 2.1 : 1.8,
         children: [
-          Metric('登録した値下げ', '${e.deals}件'),
-          Metric('配信', '${e.sent}人', sub: '開封率 ${(e.openRate * 100).round()}%'),
-          Metric('通知からの来店', '${e.visited}人', sub: '来店率 ${(e.visitRate * 100).round()}%', color: kBlue),
-          Metric('見切り品の販売', '${e.sold}点', sub: '売上の回収 ${yen(e.recovered)}', color: kGreen),
+          Metric('登録した値下げ', '${e.deals}件', icon: Icons.sell_rounded),
+          Metric('配信', '${e.sent}人', sub: '開封率 ${(e.openRate * 100).round()}%', icon: Icons.send_rounded),
+          Metric('通知からの来店', '${e.visited}人', sub: '来店率 ${(e.visitRate * 100).round()}%', color: kBlue, icon: Icons.directions_walk_rounded),
+          Metric('見切り品の販売', '${e.sold}点', sub: '売上の回収 ${yen(e.recovered)}', color: kGreen, icon: Icons.point_of_sale_rounded),
         ],
       ),
       const SectionTitle('差別化機能の効果'),
@@ -135,10 +165,10 @@ class _Dashboard extends StatelessWidget {
         mainAxisSpacing: 8,
         childAspectRatio: wide ? 2.1 : 1.8,
         children: [
-          Metric('廃棄を回避した食品', '${e.saved}点', sub: '値下げで売れた見切り品', color: kGreen),
-          Metric('送らずに済んだ通知', '${e.notSent}通', sub: '段階配信で完売後は送らない'),
-          Metric('無駄足を防いだ', '${e.avoided}人', sub: '向かっていた人へ完売通知', color: kBlue),
-          Metric('キープの利用', '${e.kept}件', sub: '15分の取り置き'),
+          Metric('廃棄を回避した食品', '${e.saved}点', sub: '値下げで売れた見切り品', color: kGreen, icon: Icons.eco_rounded),
+          Metric('送らずに済んだ通知', '${e.notSent}通', sub: '段階配信で完売後は送らない', icon: Icons.notifications_paused_rounded),
+          Metric('無駄足を防いだ', '${e.avoided}人', sub: '向かっていた人へ完売通知', color: kBlue, icon: Icons.do_not_step_rounded),
+          Metric('キープの利用', '${e.kept}件', sub: '15分の取り置き', icon: Icons.lock_clock_rounded),
         ],
       ),
       const SectionTitle('店舗別'),
@@ -479,7 +509,7 @@ class _Logs extends StatelessWidget {
           subtitle: Text(l.who),
         ),
       const SizedBox(height: 8),
-      Text('会員ID $kMeId は「お客さまアプリ」を操作している会員です', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+      Text('会員ID ${kPersonas.join('・')} は「お客さまアプリ」で操作できるデモ会員です', style: const TextStyle(fontSize: 12, color: Colors.grey)),
     ]);
   }
 }

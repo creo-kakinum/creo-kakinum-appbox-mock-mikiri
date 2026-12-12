@@ -7,8 +7,9 @@ import 'common.dart';
 
 /// 操作パネル（テスト用・本番ビルドには含めない）。時刻・自分の位置・他の会員の動きを操作する
 class ScenarioPanel extends StatelessWidget {
-  const ScenarioPanel({super.key, required this.c});
+  const ScenarioPanel({super.key, required this.c, this.controller});
   final AppController c;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +22,9 @@ class ScenarioPanel extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 60), children: [
-              const Text('操作パネル（テスト用・本番アプリには含まれません）', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            child: ListView(controller: controller, padding: const EdgeInsets.fromLTRB(16, 0, 16, 60), children: [
+              const Text('シナリオ操作', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const Text('テスト用の操作です。本番アプリには含まれません', style: TextStyle(fontSize: 12, color: Colors.grey)),
               SectionTitle('時刻', trailing: Text('${dateLabel(s.now)} ${hms(s.now)}', style: const TextStyle(fontWeight: FontWeight.w900))),
               SegmentedButton<double>(
                 segments: const [
@@ -43,7 +45,7 @@ class ScenarioPanel extends StatelessWidget {
               ]),
               const Text('時刻を進めると、予約したタイムセールの開始・掲載の終了・他の会員の開封／来店／購入が進みます',
                   style: TextStyle(fontSize: 12, color: Colors.grey)),
-              SectionTitle('自分（お客さまアプリ）の位置', trailing: Text(m.loc ? (s.me.locFrozen ? '更新停止中' : '位置情報オン') : '位置情報オフ', style: const TextStyle(fontSize: 12))),
+              SectionTitle('${m.name}（お客さまアプリ）の位置', trailing: Text(m.loc ? (s.me.locFrozen ? '更新停止中' : '位置情報オン') : '位置情報オフ', style: const TextStyle(fontSize: 12))),
               const Text('地図をタップすると、その場所へ移動します（ジオフェンスの出入りを判定）', style: TextStyle(fontSize: 12, color: Colors.grey)),
               const SizedBox(height: 6),
               TownMap(s: s, showMembers: true, onTapWorld: (x, y) => c.moveMe(x, y, label: '地図で指定')),
@@ -59,7 +61,7 @@ class ScenarioPanel extends StatelessWidget {
                 title: const Text('位置情報の更新を止める'),
                 subtitle: Text('電波が悪い・アプリを長く開いていない状態。${s.rules.locTtl}分を過ぎると「近く」の配信対象から外れます'),
               ),
-              const SectionTitle('他の会員（模擬データ 79人）'),
+              const SectionTitle('他の会員（模擬データ 77人）'),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: s.reactionsOn,

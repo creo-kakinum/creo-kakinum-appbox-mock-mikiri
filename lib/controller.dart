@@ -50,8 +50,10 @@ class AppController extends ChangeNotifier {
   }
 
   void _afterTime() {
-    final m = meM;
-    if (m.loc && !s.me.locFrozen) m.locAt = s.now;
+    for (final pid in kPersonas) {
+      final pm = memberById(s, pid);
+      if (pm.loc && !(s.mes[pid]?.locFrozen ?? false)) pm.locAt = s.now;
+    }
     final before = s.deals.map((d) => '${d.id}${d.status}${d.opened}${d.visited}${d.sold}').join();
     final out = [...onTime(s), ...geoCheck(s)];
     final after = s.deals.map((d) => '${d.id}${d.status}${d.opened}${d.visited}${d.sold}').join();
@@ -121,7 +123,7 @@ class AppController extends ChangeNotifier {
   void scatterOthers() {
     final seed = s.now % 1000;
     for (final m in s.members) {
-      if (m.id == kMeId) continue;
+      if (isPersona(m.id)) continue;
       final h = Object.hash(m.id, seed);
       final st = s.stores[h.abs() % s.stores.length];
       final ang = (h.abs() % 360) * 3.14159 / 180;
@@ -143,6 +145,27 @@ class AppController extends ChangeNotifier {
     await repo.save(s);
     notifyListeners();
     say('初期化しました');
+  }
+
+  // ───────────── モックのユーザー切替 ─────────────
+
+  void switchPersona(String id) {
+    s.meId = id;
+    push.value = null;
+    log('モック', 'お客さまアプリの会員を「${memberById(s, id).name}」に切替');
+    commit();
+  }
+
+  void switchStaff(String id) {
+    s.staffId = id;
+    s.staffStore = {'S101': 'S1', 'S201': 'S2', 'S301': 'S3'}[id]!;
+    log('モック', '店員アプリのユーザーを「${kStaff[id]}」に切替');
+    commit();
+  }
+
+  void switchHq(bool on) {
+    s.hqLogged = on;
+    commit();
   }
 
   // ───────────── お客さまアプリ ─────────────
@@ -212,7 +235,7 @@ class AppController extends ChangeNotifier {
   }
 
   void readAll() {
-    for (final n in s.notices) {
+    for (final n in myNotices(s)) {
       if (!n.read) {
         n.read = true;
         markOpened(n.dealId);
@@ -224,7 +247,7 @@ class AppController extends ChangeNotifier {
   void markOpened(String dealId) {
     final d = dealById(s, dealId);
     if (d == null) return;
-    if (d.sentTo.contains(kMeId) && !s.me.opened.contains(dealId)) {
+    if (d.sentTo.contains(s.meId) && !s.me.opened.contains(dealId)) {
       s.me.opened.add(dealId);
       d.opened++;
     }
@@ -376,14 +399,14 @@ class AppController extends ChangeNotifier {
   void recordSale(Deal d, int qty, {bool withMember = false}) {
     if (d.isMikiri) {
       var fromKeep = 0;
-      if (withMember && d.keeps.any((k) => k.memberId == kMeId)) {
-        releaseKeep(s, d, kMeId);
+      if (withMember && d.keeps.any((k) => k.memberId == s.meId)) {
+        releaseKeep(s, d, s.meId);
         fromKeep = 1;
       }
       final n = qty > d.left ? d.left : qty;
       d.sold += n;
       if (withMember) {
-        if (d.sentTo.contains(kMeId)) d.bought += n;
+        if (d.sentTo.contains(s.meId)) d.bought += n;
         s.me.heading.remove(d.id);
         s.me.purchases.insert(0, Purchase(at: s.now, dealId: d.id, name: d.title, storeId: d.storeId, qty: n, price: d.price, sale: d.sale));
       }
@@ -422,7 +445,7 @@ class AppController extends ChangeNotifier {
   // ───────────── キープ・向かっている ─────────────
 
   void keepDeal(Deal d) {
-    final err = keep(s, d, kMeId);
+    final err = keep(s, d, s.meId);
     if (err != null) {
       say(err);
       return;
@@ -434,7 +457,7 @@ class AppController extends ChangeNotifier {
   }
 
   void cancelKeep(Deal d) {
-    releaseKeep(s, d, kMeId);
+    releaseKeep(s, d, s.meId);
     log('お客さま', '${meM.name} が ${d.title} のキープを取り消し');
     commit();
   }

@@ -20,76 +20,109 @@ class MikiriApp extends StatelessWidget {
 
   ThemeData _theme(Brightness b) {
     final light = b == Brightness.light;
-    final surface = light ? Colors.white : const Color(0xFF161B19);
-    final line = light ? const Color(0xFFE3E8E5) : const Color(0xFF2A322F);
+    final surface = light ? Colors.white : const Color(0xFF18201D);
+    final line = light ? const Color(0xFFE6EAE4) : const Color(0xFF29332F);
+    final ink = light ? kInk : const Color(0xFFEFF3EE);
+    final muted = light ? const Color(0xFF6B7871) : const Color(0xFF97A49E);
     final scheme = ColorScheme.fromSeed(seedColor: kGreen, brightness: b).copyWith(
       primary: kGreen,
       onPrimary: Colors.white,
+      secondaryContainer: kGreen.withValues(alpha: .14),
+      onSecondaryContainer: kGreen,
       surface: surface,
+      onSurface: ink,
       surfaceTint: Colors.transparent,
       outlineVariant: line,
     );
-    final r12 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
-    return ThemeData(
-      useMaterial3: true,
+    final r14 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final base = ThemeData(useMaterial3: true, brightness: b, fontFamily: kFont);
+    return base.copyWith(
       colorScheme: scheme,
-      brightness: b,
-      scaffoldBackgroundColor: light ? const Color(0xFFF3F6F4) : const Color(0xFF0C100E),
+      scaffoldBackgroundColor: light ? const Color(0xFFF4F6F1) : const Color(0xFF0E1311),
       dividerColor: line,
+      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink, fontFamily: kFont),
       appBarTheme: AppBarTheme(
-        backgroundColor: surface,
+        backgroundColor: light ? const Color(0xFFF4F6F1) : const Color(0xFF0E1311),
         surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: light ? kInk : Colors.white),
+        centerTitle: true,
+        foregroundColor: ink,
+        titleTextStyle: TextStyle(fontFamily: kFont, fontSize: 17, fontWeight: FontWeight.w900, color: ink),
       ),
       cardTheme: CardThemeData(
         color: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: const EdgeInsets.only(bottom: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: line)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: line)),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(minimumSize: const Size(44, 50), shape: r12, textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(44, 54),
+          shape: r14,
+          textStyle: const TextStyle(fontFamily: kFont, fontSize: 15.5, fontWeight: FontWeight.w900),
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 46),
-          shape: r12,
-          side: BorderSide(color: line),
-          foregroundColor: light ? kInk : Colors.white,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          minimumSize: const Size(44, 50),
+          shape: r14,
+          side: BorderSide(color: line, width: 1.5),
+          foregroundColor: ink,
+          backgroundColor: surface,
+          textStyle: const TextStyle(fontFamily: kFont, fontSize: 14.5, fontWeight: FontWeight.w800),
         ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: kGreen, textStyle: const TextStyle(fontFamily: kFont, fontWeight: FontWeight.w800)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGreen, width: 2)),
+        labelStyle: TextStyle(color: muted),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: line)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: line, width: 1.5)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGreen, width: 2)),
       ),
       chipTheme: ChipThemeData(
         side: BorderSide(color: line),
+        backgroundColor: surface,
+        selectedColor: kGreen.withValues(alpha: .14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        labelStyle: const TextStyle(fontFamily: kFont, fontSize: 13, fontWeight: FontWeight.w800),
+      ),
+      listTileTheme: ListTileThemeData(iconColor: muted, subtitleTextStyle: TextStyle(fontFamily: kFont, fontSize: 12, color: muted)),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kGreen : null),
+        trackOutlineColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kGreen : null),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: kGreen.withValues(alpha: .14),
-        height: 64,
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        elevation: 0,
+        height: 66,
         labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => TextStyle(fontSize: 11, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500, color: s.contains(WidgetState.selected) ? kGreen : Colors.grey),
+          (s) => TextStyle(fontFamily: kFont, fontSize: 11, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w700, color: s.contains(WidgetState.selected) ? kGreen : muted),
         ),
-        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? kGreen : Colors.grey)),
+        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? kGreen : muted)),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: kInk,
-        contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        contentTextStyle: const TextStyle(fontFamily: kFont, color: Colors.white, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent),
+      dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, showDragHandle: true),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: TextStyle(fontFamily: kFont, color: ink, fontWeight: FontWeight.w700, fontSize: 14),
+      ),
     );
   }
 
