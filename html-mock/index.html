@@ -27,6 +27,17 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--g);box-shad
 .num{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>
+/* スマホ（タッチ操作で画面の短い辺が600px未満）は、画面の幅に関係なくスマホの見た目にする。
+   PCのような広い幅で縮小表示された場合も、端末の幅に合わせて拡大する */
+(function(){var d=document.documentElement;
+function f(){var sw=Math.min(screen.width,screen.height),touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0,
+phone=(touch&&sw<600)||/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent);
+d.classList.toggle('phone-dev',phone);d.classList.toggle('mob',phone||innerWidth<=760);
+var z=1;if(phone){var dw=innerWidth>innerHeight?Math.max(screen.width,screen.height):sw;if(dw>0&&innerWidth>dw*1.15)z=innerWidth/dw}
+d.style.zoom=z>1.05?z:'';d.style.setProperty('--appH',(innerHeight/(z>1.05?z:1))+'px');window.IS_PHONE=phone}
+f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,200)})})();
+</script>
 </head>
 <body>
 <style>
@@ -43,7 +54,7 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--g);box-shad
 .mbar .badge{background:var(--tag);color:var(--k);font-weight:900;font-size:11px;border-radius:6px;padding:3px 7px;flex:none}
 .mbtn{height:32px;display:inline-flex;align-items:center;gap:5px;padding:0 6px 0 9px;border-radius:9px;background:#ffffff1a;color:#fff;font-size:12.5px;font-weight:700;white-space:nowrap;max-width:100%}
 .mbtn span{overflow:hidden;text-overflow:ellipsis}.mbtn svg{flex:none;opacity:.75}
-.mbtn:hover{background:#ffffff26}@media(max-width:420px){.mbtn>svg:first-child{display:none}.mbtn{padding-left:8px}}
+.mbtn:hover{background:#ffffff26}@media(max-width:420px){.mbtn>svg:first-child{display:none}.mbtn{padding-left:8px}}html.phone-dev .mbtn>svg:first-child{display:none}html.phone-dev .mbtn{padding-left:8px}html.mob .kpi{grid-template-columns:1fr 1fr}
 .mclock{display:grid;text-align:right;line-height:1.1;padding:0 2px 0 4px;color:#fff;flex:none}.mclock b{font-size:12.5px}.mclock small{font-size:9.5px;opacity:.6}
 .mgear{flex:none;width:36px;height:38px;border-radius:10px;display:grid;place-items:center;color:#fff}.mgear:hover{background:#ffffff1a}
 .menu{position:fixed;z-index:200;background:var(--card);color:var(--ink);border-radius:16px;box-shadow:0 18px 40px #0005;padding:6px;min-width:220px;max-width:calc(100vw - 16px);animation:fade .15s}
@@ -61,7 +72,7 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--g);box-shad
 .sbar{display:flex;justify-content:space-between;padding:12px 28px 2px;font-size:12px;font-weight:900;flex:none}
 #hq{background:var(--bg);border-radius:22px;overflow:hidden;min-height:calc(100vh - 110px);width:min(1180px,100%);box-shadow:0 20px 50px -25px #0006}
 .stage.all #hq{width:auto}
-@media(max-width:760px){.stage{padding:0}.stage>section{width:100%}.lbl{display:none}.phone{width:100%;height:calc(100dvh - 46px);min-height:0;border-radius:0;padding:0;box-shadow:none;background:none}.scr{border-radius:0}.sbar{display:none}#hq{border-radius:0;min-height:calc(100dvh - 46px)}.mclock small{display:none}}
+html.mob .stage{padding:0}html.mob .stage>section{width:100%}html.mob .lbl{display:none}html.mob .phone{width:100%;height:calc(var(--appH,100dvh) - 46px);min-height:0;border-radius:0;padding:0;box-shadow:none;background:none}html.mob .scr{border-radius:0}html.mob .sbar{display:none}html.mob #hq{border-radius:0;min-height:calc(var(--appH,100dvh) - 46px)}html.mob .mclock small{display:none}
 /* 共通 */
 .body{flex:1;overflow-y:auto;padding:12px 18px 28px;overscroll-behavior:contain}
 .appbar{display:flex;align-items:center;gap:4px;padding:6px 8px;min-height:52px;flex:none}
@@ -187,7 +198,7 @@ input[type=range]{min-height:36px;padding:0;border:0;background:none;accent-colo
 /* シナリオ操作 */
 #drawer{position:fixed;inset:46px 0 0 auto;width:min(440px,100vw);z-index:150;background:var(--bg);box-shadow:-20px 0 50px #0004;display:flex;flex-direction:column;animation:left .25s}
 #drawer[hidden]{display:none}
-@media(max-width:760px){#drawer{inset:auto 0 0 0;width:auto;height:86dvh;border-radius:24px 24px 0 0;animation:up .25s}}
+html.mob #drawer{inset:auto 0 0 0;width:auto;height:calc(var(--appH,100dvh) * .86);border-radius:24px 24px 0 0;animation:up .25s}
 #drawer .dh{display:flex;align-items:center;padding:14px 10px 6px 20px}
 #scrim{position:fixed;inset:46px 0 0 0;background:#0005;z-index:140;animation:fade .2s}#scrim[hidden]{display:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:400;background:var(--k);color:#fff;border-radius:14px;padding:12px 18px;font-size:13.5px;font-weight:700;box-shadow:0 10px 30px #0004;max-width:min(92vw,480px);animation:rise .25s}
@@ -512,8 +523,8 @@ const APPS=[['c','お客さま',I.phone,'お客さまアプリ'],['s','店員',I
 function userLabel(){const v=U.view;if(v==='s')return S.staffId?STAFF[S.staffId]:'未ログイン';if(v==='h')return S.hqLogged?'本部 管理者':'未ログイン';return me().name}
 function renderBar(){const a=APPS.find(x=>x[0]===U.view);
   document.getElementById('mbar').innerHTML=`<span class="badge">モック</span><button class="mbtn" data-act="menu" data-v="app" aria-haspopup="menu" style="flex:none">${ico(a[2],15)}<span>${a[1]}</span>${ico(I.more,14)}</button><button class="mbtn" data-act="menu" data-v="user" aria-haspopup="menu" style="flex:0 1 auto;min-width:64px">${ico(I.user,15)}<span>${esc(userLabel())}</span>${ico(I.more,14)}</button><button class="mclock" style="margin-left:auto" data-act="menu" data-v="clock" aria-label="模擬時刻"><b class="num" id="clock">${hms(S.now)}</b><small>${S.speed>1?'×'+S.speed:'模擬時刻'}</small></button><button class="mgear" data-act="drawer" aria-label="シナリオ操作">${ico(I.tune,21)}</button>`}
-function openMenu(kind,btn){const r=btn.getBoundingClientRect();let h='';const ck=on=>`<span class="ck">${on?ico(I.check,16):''}</span>`;
-  if(kind==='app')h=APPS.filter(x=>x[0]!=='all'||innerWidth>1200).map(([k,,ic,l])=>`<button data-act="setView" data-v="${k}" aria-checked="${U.view===k}">${ck(U.view===k)}${ico(ic,18)}${l}</button>`).join('');
+function openMenu(kind,btn){const zz=parseFloat(document.documentElement.style.zoom)||1,r0=btn.getBoundingClientRect(),r={left:r0.left/zz,right:r0.right/zz,top:r0.top/zz,bottom:r0.bottom/zz},innerWidth=window.innerWidth/zz;let h='';const ck=on=>`<span class="ck">${on?ico(I.check,16):''}</span>`;
+  if(kind==='app')h=APPS.filter(x=>x[0]!=='all'||(innerWidth>1200&&!window.IS_PHONE)).map(([k,,ic,l])=>`<button data-act="setView" data-v="${k}" aria-checked="${U.view===k}">${ck(U.view===k)}${ico(ic,18)}${l}</button>`).join('');
   else if(kind==='user'){const v=U.view==='all'?'c':U.view;
     if(v==='c')h=`<div class="mut" style="padding:6px 12px">お客さまアプリの会員</div>`+PERSONAS.map(p=>`<button data-act="persona" data-v="${p}" aria-checked="${S.meId===p}">${ck(S.meId===p)}<span>${esc(memberById(p).name)}<small>${PNOTE[p]}</small></span></button>`).join('')+(U.view==='all'?`<hr><div class="mut" style="padding:6px 12px">店員アプリ</div>`+Object.entries(STAFF).map(([k,n])=>`<button data-act="staffAs" data-v="${k}" aria-checked="${S.staffId===k}">${ck(S.staffId===k)}${k} ${n}</button>`).join(''):'');
     else if(v==='s')h=Object.entries(STAFF).map(([k,n])=>`<button data-act="staffAs" data-v="${k}" aria-checked="${S.staffId===k}">${ck(S.staffId===k)}<span>${n}<small>${k}・PIN 1234</small></span></button>`).join('')+`<hr><button data-act="staffAs" data-v="">${ck(false)}ログアウト（ログイン画面へ）</button>`;
@@ -726,7 +737,7 @@ let pdown=false;addEventListener('pointerdown',()=>pdown=true,true);addEventList
 function render(force,tick){
   const ck=document.getElementById('clock');
   if(pdown&&tick){if(ck)ck.textContent=hms(S.now);return}
-  if(U.view==='all'&&innerWidth<=1200)U.view='c';
+  if(U.view==='all'&&(innerWidth<=1200||window.IS_PHONE))U.view='c';
   if(!U.menu)renderBar();else if(ck)ck.textContent=hms(S.now);
   const v=U.view,stage=document.getElementById('stage');stage.className='stage'+(v==='all'?' all':'');
   document.getElementById('pc').classList.toggle('on',v==='c'||v==='all');document.getElementById('ps').classList.toggle('on',v==='s'||v==='all');document.getElementById('ph').classList.toggle('on',v==='h'||v==='all');
@@ -891,7 +902,7 @@ addEventListener('resize',()=>{closeMenu();render(true)});
 // ───────── 起動 ─────────
 document.getElementById('splogo').innerHTML=logo(108);
 if(!load())seed();
-if(innerWidth>1200)U.view='all';
+if(innerWidth>1200&&!window.IS_PHONE)U.view='all';
 render(true);
 setInterval(()=>{S.now+=1000*S.speed;afterTime();render(false,true);if(S.now%10000<1000*S.speed)save()},1000);
 setTimeout(()=>{const s=document.getElementById('splash');s.style.opacity='0';setTimeout(()=>s.remove(),460)},1900);

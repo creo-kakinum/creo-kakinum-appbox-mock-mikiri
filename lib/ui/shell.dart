@@ -179,7 +179,8 @@ class _ShellState extends State<Shell> {
 
   Widget _phone(Widget child) {
     return LayoutBuilder(builder: (context, cs) {
-      if (cs.maxWidth < 600) return child;
+      // スマホ（画面の短い辺が600未満）は、横向きでも枠を付けずスマホの見た目のまま全画面で表示
+      if (cs.maxWidth < 600 || MediaQuery.sizeOf(context).shortestSide < 600) return child;
       return Center(
         child: Container(
           width: 410,
